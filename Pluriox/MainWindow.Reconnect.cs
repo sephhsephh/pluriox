@@ -36,6 +36,7 @@ public partial class MainWindow
             foreach (var e in _net.Poll(rows.Select(r => (r.Pid, r.StartTime)).ToList()))
                 if (rows.FirstOrDefault(r => r.Pid == e.Pid) is { } row) OnNetEvent(row, e);
             CheckMassDrop(rows);
+            _ = CheckFollowFailedAsync(rows);
             foreach (var r in rows) if (_net.Get(r.Pid) is { State: NetState.InGame, WrongAccount: false } n) OnJoinedGame(r, n);
             if (!_reconnectBusy && !RecoveryBusy) _ = ReconnectDueAsync(rows);
             BringCaptchaForwardIfAway(rows);
@@ -240,6 +241,7 @@ public partial class MainWindow
                 NetState.Disconnected => ("Disconnected", false),
                 NetState.Joining when net.Attempts > 0 => ("Reconnecting…", false),
                 NetState.Captcha when _relaunching.Contains(r.Pid) => ("Security check · relaunching…", false),
+                _ when _relaunching.Contains(r.Pid) && net is { JoinCount: 0 } => ("Main left · rejoining when it's back", false),
                 NetState.Captcha => ("Security check · press Relaunch", true),
                 NetState.GaveUp => ("Couldn't reconnect · press Relaunch", true),
                 _ when _gameStatus.TryGetValue(r.Pid, out var g) => (g, false),

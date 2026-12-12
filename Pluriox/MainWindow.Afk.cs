@@ -20,6 +20,7 @@ public partial class MainWindow
         AutoReconnectBox.IsChecked = Afk.AutoReconnect;
         AutoRelaunchBox.IsChecked = Afk.AutoRelaunchOnCheck;
         MassRestartBox.IsChecked = Afk.MassRestart;
+        RestartAllOnCheckBox.IsChecked = Afk.RestartAllOnCheck;
         _syncingUi = false;
         UpdateAfkLabels();
     }
@@ -88,6 +89,7 @@ public partial class MainWindow
         Afk.AutoReconnect = reconnect;
         Afk.AutoRelaunchOnCheck = AutoRelaunchBox.IsChecked == true;
         Afk.MassRestart = MassRestartBox.IsChecked == true;
+        Afk.RestartAllOnCheck = RestartAllOnCheckBox.IsChecked == true;
         UpdateAfkLabels();
         Save();
     }

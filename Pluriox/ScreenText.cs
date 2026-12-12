@@ -167,5 +167,12 @@ public static class ScreenText
             || all.Contains("verification") || all.Contains("human");
     }
 
+    /// <summary>
+    /// True if the window shows "Followed user has left the experience": it was following your main
+    /// into its server, but the main wasn't there any more (it dropped or was leaving).
+    /// </summary>
+    public static bool LooksLikeFollowFailed(IEnumerable<ScreenLine> lines) =>
+        lines.Any(l => Normalize(l.Text) is var t && t.Contains("followeduser") && (t.Contains("left") || t.Contains("experience")));
+
     private static string Normalize(string s) => new string(s.Where(char.IsLetter).ToArray()).ToLowerInvariant();
 }

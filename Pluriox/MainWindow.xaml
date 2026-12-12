@@ -817,6 +817,14 @@
                                                    Text="Closes that client and launches the account again through its browser (Play is pressed for you). If your main is in the game, it follows the main into the same server. One at a time, at most 3 times per account in 30 minutes; after that Pluriox alerts you instead."/>
                                     </StackPanel>
                                 </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <CheckBox x:Name="RestartAllOnCheckBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Restart all if one hits the security check" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                   Text="Instead of relaunching just that client: close every client, then Quick Launch them all again (the main first, the others join its server). Even if only one client got the check. At most 3 full restarts an hour."/>
+                                    </StackPanel>
+                                </DockPanel>
                                 <DockPanel Style="{StaticResource SettingRow}" Margin="0">
                                     <CheckBox x:Name="MassRestartBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
                                     <StackPanel>

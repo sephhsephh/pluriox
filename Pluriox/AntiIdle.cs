@@ -20,6 +20,8 @@ public sealed class AfkSettings
     public bool AutoRelaunchOnCheck { get; set; } = true;
     /// <summary>If every client drops at the same moment: close all, then Quick Launch them back into the main's server.</summary>
     public bool MassRestart { get; set; } = true;
+    /// <summary>Restart every client (close all, Quick Launch into the main) as soon as any one hits the security check.</summary>
+    public bool RestartAllOnCheck { get; set; }
     /// <summary>The optimization profile to go back to when AFK mode is turned off.</summary>
     public OptimizeProfile? ProfileBeforeAfk { get; set; }
 }

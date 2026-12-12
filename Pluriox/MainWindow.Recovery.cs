@@ -30,6 +30,13 @@ public partial class MainWindow
     /// <summary>Called when a client shows the security check. Returns false if it was left to you instead.</summary>
     private bool TryAutoRelaunch(ClientRow row)
     {
+        if (Afk.RestartAllOnCheck && row.FromPluriox)
+        {
+            if (RecoveryBusy) return true; // a full restart is already on its way
+            Toast($"{row.Account} hit Roblox's security check. Restarting every client (your setting)…", ToastKind.Warning);
+            _ = MassRestartAsync(ActiveRows(), reason: $"{row.Account} hit the security check");
+            return true;
+        }
         if (!Afk.AutoRelaunchOnCheck || !row.FromPluriox || RecoveryBusy || _relaunching.Contains(row.Pid)) return false;
         var slot = _accounts.FirstOrDefault(a => a.Label == row.Account);
         if (slot == null) return false;
@@ -115,7 +122,7 @@ public partial class MainWindow
         if (DateTime.Now - _massDropAt >= MassDropGrace) _ = MassRestartAsync(mine);
     }
 
-    private async Task MassRestartAsync(List<ClientRow> rows)
+    private async Task MassRestartAsync(List<ClientRow> rows, string? reason = null)
     {
         _massRestarting = true;
         try
@@ -137,7 +144,9 @@ public partial class MainWindow
                        ?? accounts[0];
             var joiners = accounts.Where(a => a != host).ToList();
 
-            string msg = $"All {rows.Count} clients dropped at once. Restarting them all into {host.Label}'s server once the internet is back.";
+            string msg = reason == null
+                ? $"All {rows.Count} clients dropped at once. Restarting them all into {host.Label}'s server once the internet is back."
+                : $"{reason}. Restarting all {rows.Count} clients into {host.Label}'s server.";
             Toast(msg, ToastKind.Warning);
             _tray?.Alert("Pluriox: restarting all clients", msg);
 
@@ -165,6 +174,80 @@ public partial class MainWindow
             _massDropAt = null;
         }
     }
+
+    // ================= A joiner whose main left: "Followed user has left the experience" =================
+
+    private readonly Dictionary<int, DateTime> _followChecked = [];
+    private bool _followScanBusy;
+
+    /// <summary>
+    /// Every few seconds, looks at clients that haven't got into a game yet. One showing "Followed user has
+    /// left the experience" was following your main while the main dropped: it's closed, and launched again
+    /// (following the main) once the main is back in a server.
+    /// </summary>
+    private async Task CheckFollowFailedAsync(List<ClientRow> rows)
+    {
+        if (_followScanBusy || !Afk.AutoRelaunchOnCheck || RecoveryBusy || !ScreenText.Available) return;
+        _followScanBusy = true;
+        try
+        {
+            foreach (var r in rows)
+            {
+                if (!r.FromPluriox || r.IsMain || r.Hwnd == IntPtr.Zero || _relaunching.Contains(r.Pid)) continue;
+                if (_net.Get(r.Pid) is not { JoinCount: 0 } || DateTime.Now - r.StartTime < TimeSpan.FromSeconds(12)) continue;
+                if (_followChecked.TryGetValue(r.Pid, out var last) && DateTime.Now - last < TimeSpan.FromSeconds(6)) continue;
+                _followChecked[r.Pid] = DateTime.Now;
+                if (Native.IsIconic(r.Hwnd)) continue;
+                var lines = await ReadWindowAsync(r.Hwnd);
+                if (lines == null || !ScreenText.LooksLikeFollowFailed(lines)) continue;
+                if (_accounts.FirstOrDefault(a => a.Label == r.Account) is not { } slot) continue;
+                _ = RejoinWhenMainIsBackAsync(r, slot);
+            }
+        }
+        catch (Exception) { /* a window closed mid-read: try again next time */ }
+        finally { _followScanBusy = false; }
+    }
+
+    private async Task RejoinWhenMainIsBackAsync(ClientRow row, AccountSlot slot)
+    {
+        _relaunching.Add(row.Pid);
+        bool queued = false;
+        try
+        {
+            RobloxClients.Close(row.Pid);
+            Toast($"{slot.Label} couldn't follow your main (it left the server). Closed it; it rejoins once the main is back in a game.", ToastKind.Info);
+            await Task.Delay(2500);
+            Refresh();
+
+            // Wait (up to 15 minutes) for the main to be in a game again: reconnected, or relaunched.
+            var end = DateTime.Now + TimeSpan.FromMinutes(15);
+            while (DateTime.Now < end && !MainIsInGame())
+                await Task.Delay(3000);
+            if (!MainIsInGame())
+            {
+                Toast($"Your main didn't get back into a game, so {slot.Label} wasn't relaunched.", ToastKind.Warning);
+                return;
+            }
+            if (RecoveryBusy || slot.IsRunning) return; // a full restart took over, or it's already back
+            await _relaunchQueue.WaitAsync();
+            queued = true;
+            await Task.Delay(5000); // let the main settle into its server first
+            RelaunchIntoGroup(slot);
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(12, _settings.LaunchDelaySeconds + 4)));
+        }
+        catch (Exception ex) { Toast($"Couldn't relaunch {slot.Label}: {ex.Message}", ToastKind.Error); }
+        finally
+        {
+            _relaunching.Remove(row.Pid);
+            if (queued) _relaunchQueue.Release();
+        }
+    }
+
+    /// <summary>The main account's client is running and in a game (a freshly started one must have actually joined).</summary>
+    private bool MainIsInGame() =>
+        ActiveRows().FirstOrDefault(r => r.IsMain) is { } m
+        && _net.Get(m.Pid) is { State: NetState.InGame, WrongAccount: false, CurrentUserId: > 0 } n
+        && (n.JoinCount > 0 || DateTime.Now - m.StartTime > TimeSpan.FromMinutes(3));
 
     /// <summary>Waits until Roblox's website can be reached. False if it timed out.</summary>
     private static async Task<bool> WaitForInternetAsync(TimeSpan timeout)
