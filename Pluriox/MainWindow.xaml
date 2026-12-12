@@ -1,0 +1,1002 @@
+<Window x:Class="Pluriox.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pluriox" Width="1000" Height="840" MinWidth="820" MinHeight="620"
+        Background="{StaticResource Bg}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- Running client row, used on Home -->
+        <DataTemplate x:Key="ClientRowTemplate">
+            <Border x:Name="Row" CornerRadius="12" Padding="10" Margin="0,4,0,0" Opacity="0">
+                <Border.Background><SolidColorBrush Color="#08FFFFFF"/></Border.Background>
+                <Border.RenderTransform><TranslateTransform Y="10"/></Border.RenderTransform>
+                <Border.Triggers>
+                    <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.35"/>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.4" EasingFunction="{StaticResource EaseOut}"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </Border.Triggers>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconDanger}" Tag="{Binding Pid}" Click="Relaunch_Click" Margin="0,0,6,0"
+                                Visibility="{Binding CanRelaunch, Converter={StaticResource BoolToVis}}"
+                                ToolTip="Relaunch: close this window and open this account in its own browser profile, then press Play there. Fixes wrong-account and 276 windows.">
+                            <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="12" Foreground="#FCA5A5"/>
+                        </Button>
+                        <Button Style="{StaticResource IconDanger}" Tag="{Binding Pid}" Click="FocusClient_Click" ToolTip="Show this window">
+                            <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <Button Style="{StaticResource IconDanger}" Tag="{Binding Pid}" Click="CloseClient_Click" ToolTip="Close this client" Margin="6,0,0,0">
+                            <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Width="150" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <DockPanel>
+                            <TextBlock Text="{Binding CpuText}" FontSize="11" Foreground="{StaticResource Muted}" DockPanel.Dock="Left"/>
+                            <TextBlock Text="{Binding MemoryText}" FontSize="11" HorizontalAlignment="Right" Foreground="{StaticResource Muted}"/>
+                        </DockPanel>
+                        <ProgressBar Style="{StaticResource MemBar}" Minimum="0" Maximum="3000" Value="{Binding MemoryMb, Mode=OneWay}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <Grid Width="40" Height="40" VerticalAlignment="Center">
+                        <Ellipse Fill="{Binding AvatarBrush}"/>
+                        <TextBlock Text="{Binding Initial}" FontWeight="Bold" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Ellipse Width="12" Height="12" Fill="#22C55E" Stroke="#151A26" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                    </Grid>
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Account}" FontWeight="SemiBold" FontSize="14"/>
+                            <Border Style="{StaticResource Chip}" Background="#1F8B5CF6">
+                                <TextBlock Text="{Binding RoleText}" Foreground="#C4B5FD" FontSize="10" FontWeight="Bold"/>
+                            </Border>
+                            <Border Style="{StaticResource Chip}" Background="#1F06B6D4" Visibility="{Binding Optimized, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="⚡ Optimized" Foreground="#67E8F9" FontSize="10" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border Style="{StaticResource Chip}" Background="#1F22C55E" Visibility="{Binding HasAfk, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding AfkText}" Foreground="#86EFAC" FontSize="10" FontWeight="SemiBold"/>
+                            </Border>
+                            <Border x:Name="NetChip" Style="{StaticResource Chip}" Background="#1FF59E0B" Visibility="{Binding HasNet, Converter={StaticResource BoolToVis}}">
+                                <TextBlock x:Name="NetChipText" Text="{Binding NetText}" Foreground="#FCD34D" FontSize="10" FontWeight="SemiBold"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0">
+                            <Run Text="PID"/> <Run Text="{Binding Pid, Mode=OneWay}"/> <Run Text=" ·  up"/> <Run Text="{Binding Uptime, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding NetUrgent}" Value="True">
+                    <Setter TargetName="NetChip" Property="Background" Value="#29EF4444"/>
+                    <Setter TargetName="NetChipText" Property="Foreground" Value="#FCA5A5"/>
+                </DataTrigger>
+                <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#12FFFFFF" Duration="0:0:0.18"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#08FFFFFF" Duration="0:0:0.3"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="SettingTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Root" Background="{StaticResource Bg}">
+
+        <!-- ===== Animated gradient blobs (background) ===== -->
+        <Grid IsHitTestVisible="False" ClipToBounds="True">
+            <Ellipse Width="640" Height="640" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-220,-260,0,0" Fill="{StaticResource BlobViolet}">
+                <Ellipse.RenderTransform><TranslateTransform x:Name="B1"/></Ellipse.RenderTransform>
+            </Ellipse>
+            <Ellipse Width="560" Height="560" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-120,-220,0" Fill="{StaticResource BlobCyan}">
+                <Ellipse.RenderTransform><TranslateTransform x:Name="B2"/></Ellipse.RenderTransform>
+            </Ellipse>
+            <Ellipse Width="700" Height="700" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-420" Fill="{StaticResource BlobBlue}">
+                <Ellipse.RenderTransform><TranslateTransform x:Name="B3"/></Ellipse.RenderTransform>
+            </Ellipse>
+            <Grid.Triggers>
+                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                    <BeginStoryboard>
+                        <Storyboard Timeline.DesiredFrameRate="24" RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="B1" Storyboard.TargetProperty="X" To="140" Duration="0:0:14"/>
+                            <DoubleAnimation Storyboard.TargetName="B1" Storyboard.TargetProperty="Y" To="90" Duration="0:0:11"/>
+                            <DoubleAnimation Storyboard.TargetName="B2" Storyboard.TargetProperty="X" To="-160" Duration="0:0:12"/>
+                            <DoubleAnimation Storyboard.TargetName="B2" Storyboard.TargetProperty="Y" To="140" Duration="0:0:16"/>
+                            <DoubleAnimation Storyboard.TargetName="B3" Storyboard.TargetProperty="X" To="-180" Duration="0:0:15"/>
+                            <DoubleAnimation Storyboard.TargetName="B3" Storyboard.TargetProperty="Y" To="-120" Duration="0:0:13"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Grid.Triggers>
+        </Grid>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="46"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ===== Title bar ===== -->
+            <DockPanel Grid.Row="0">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Style="{StaticResource ChromeBtn}" Click="Min_Click" ToolTip="Minimize">
+                        <TextBlock Text="&#xE921;" Style="{StaticResource Icon}" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button Style="{StaticResource ChromeBtn}" Click="Max_Click" ToolTip="Maximize">
+                        <TextBlock x:Name="MaxGlyph" Text="&#xE922;" Style="{StaticResource Icon}" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button Style="{StaticResource ChromeBtn}" Tag="close" Click="Close_Click" ToolTip="Close">
+                        <TextBlock Text="&#xE8BB;" Style="{StaticResource Icon}" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                    <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource AccentGradient}">
+                        <TextBlock Text="P" FontWeight="Black" FontSize="12" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="Pluriox" Margin="10,0,0,0" FontWeight="SemiBold" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- ===== Header + tabs ===== -->
+            <StackPanel x:Name="Header" Grid.Row="1" Margin="28,0,28,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Pluriox" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="34" FontWeight="Bold" Foreground="{StaticResource TitleGradient}"/>
+                        <TextBlock Text="Run all your Roblox accounts side by side." Foreground="{StaticResource Muted}" FontSize="13" Margin="2,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FixButton" Style="{StaticResource Primary}" Margin="0,0,10,0" Click="FixButton_Click" Visibility="Collapsed">
+                            <Grid>
+                                <StackPanel x:Name="FixIdle" Orientation="Horizontal">
+                                    <TextBlock Text="&#xE777;" Style="{StaticResource Icon}" Foreground="White" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Close Roblox &amp; enable" Foreground="White"/>
+                                </StackPanel>
+                                <StackPanel x:Name="FixBusy" Orientation="Horizontal" Visibility="Collapsed">
+                                    <ContentControl Style="{StaticResource Spinner}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Closing Roblox…" Foreground="White"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                        <Border x:Name="StatusPill" CornerRadius="16" Padding="12,7" BorderThickness="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="10" Height="10" VerticalAlignment="Center">
+                                    <Ellipse x:Name="StatusPulse" RenderTransformOrigin="0.5,0.5">
+                                        <Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform>
+                                    </Ellipse>
+                                    <Ellipse x:Name="StatusDot"/>
+                                    <Grid.Triggers>
+                                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                            <BeginStoryboard>
+                                                <Storyboard RepeatBehavior="Forever" Timeline.DesiredFrameRate="30">
+                                                    <DoubleAnimation Storyboard.TargetName="StatusPulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="2.6" Duration="0:0:1.6"/>
+                                                    <DoubleAnimation Storyboard.TargetName="StatusPulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="2.6" Duration="0:0:1.6"/>
+                                                    <DoubleAnimation Storyboard.TargetName="StatusPulse" Storyboard.TargetProperty="Opacity" From="0.7" To="0" Duration="0:0:1.6"/>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Grid.Triggers>
+                                </Grid>
+                                <TextBlock x:Name="StatusText" Margin="9,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Tab bar -->
+                <Border Margin="0,16,0,0" HorizontalAlignment="Left" CornerRadius="13" Padding="4" Background="#99121620" BorderBrush="#1FFFFFFF" BorderThickness="1">
+                    <Grid x:Name="TabsGrid">
+                        <Border x:Name="TabIndicator" CornerRadius="10" Background="{StaticResource AccentGradient}" HorizontalAlignment="Left" Width="0">
+                            <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            <Border.Effect><DropShadowEffect Color="#8B5CF6" BlurRadius="16" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
+                        </Border>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TabHome" Style="{StaticResource Tab}" IsChecked="True" Checked="Tab_Checked" Tag="0">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock Text="Home" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="TabAccounts" Style="{StaticResource Tab}" Checked="Tab_Checked" Tag="1">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE716;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock Text="Accounts" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="TabPerf" Style="{StaticResource Tab}" Checked="Tab_Checked" Tag="2">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEC4A;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock Text="Performance" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="TabAfk" Style="{StaticResource Tab}" Checked="Tab_Checked" Tag="3">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock Text="AFK mode" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="TabGames" Style="{StaticResource Tab}" Checked="Tab_Checked" Tag="4">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock Text="Games" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- ===== Pages ===== -->
+            <Grid x:Name="Pages" Grid.Row="2">
+
+                <!-- ================= HOME ================= -->
+                <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="28,8,28,28">
+                        <TextBlock x:Name="StatusDetail" Style="{StaticResource Hint}" FontSize="13" Margin="2,0,0,14"/>
+
+                        <UniformGrid x:Name="Stats" Columns="4" Margin="-6,0,-6,10">
+                            <Border Style="{StaticResource Card}" Margin="6,0,6,6" Padding="16,14">
+                                <DockPanel>
+                                    <Border Width="38" Height="38" CornerRadius="12" Background="#268B5CF6" DockPanel.Dock="Left">
+                                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="17" Foreground="#C4B5FD" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="StatClients" Text="0" FontSize="21" FontWeight="Bold"/>
+                                            <TextBlock x:Name="StatClientsMax" Text=" / 1" FontSize="15" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Running / recommended" Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="6,0,6,6" Padding="16,14">
+                                <DockPanel>
+                                    <Border Width="38" Height="38" CornerRadius="12" Background="#2606B6D4" DockPanel.Dock="Left">
+                                        <TextBlock Text="&#xE9D9;" Style="{StaticResource Icon}" FontSize="17" Foreground="#67E8F9" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="StatMemory" Text="0 MB" FontSize="21" FontWeight="Bold"/>
+                                        <TextBlock x:Name="StatMemoryHint" Text="RAM used by Roblox" Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="6,0,6,6" Padding="16,14">
+                                <DockPanel>
+                                    <Border Width="38" Height="38" CornerRadius="12" Background="#263B82F6" DockPanel.Dock="Left">
+                                        <TextBlock Text="&#xE950;" Style="{StaticResource Icon}" FontSize="17" Foreground="#93C5FD" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="StatCpu" Text="0%" FontSize="21" FontWeight="Bold"/>
+                                        <TextBlock Text="CPU used by Roblox" Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="6,0,6,6" Padding="16,14">
+                                <DockPanel>
+                                    <Border Width="38" Height="38" CornerRadius="12" Background="#2622C55E" DockPanel.Dock="Left">
+                                        <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="17" Foreground="#86EFAC" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="StatAfk" Text="Off" FontSize="21" FontWeight="Bold"/>
+                                        <TextBlock x:Name="StatAfkHint" Text="AFK mode" Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- Game & launch -->
+                        <Border x:Name="GameCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <CheckBox x:Name="TeleportFixBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right"
+                                              Checked="TeleportFix_Changed" Unchecked="TeleportFix_Changed"
+                                              ToolTip="Stops clients from overwriting each other's login, which breaks teleports (error 773). Turn on before opening clients.">
+                                        <TextBlock Text="Teleport fix" Foreground="{StaticResource Muted}"/>
+                                    </CheckBox>
+                                    <TextBlock Text="&#xE71B;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Game" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBox x:Name="GameBox" LostFocus="GameBox_LostFocus" Tag="Paste a roblox.com game link or place ID…"/>
+                                <DockPanel Margin="0,14,0,0">
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                        <Button x:Name="LaunchAllButton" Style="{StaticResource Primary}" Click="LaunchAll_Click" Margin="0"
+                                                ToolTip="Opens every account one after another (main first), up to your recommended maximum">
+                                            <Grid>
+                                                <StackPanel x:Name="LaunchAllIdle" Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="Launch all accounts" Foreground="White"/>
+                                                </StackPanel>
+                                                <StackPanel x:Name="LaunchAllBusy" Orientation="Horizontal" Visibility="Collapsed">
+                                                    <ContentControl Style="{StaticResource Spinner}" Margin="0,0,8,0"/>
+                                                    <TextBlock x:Name="LaunchAllText" Text="Launching… (click to stop)" Foreground="White"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Button Click="QuickLaunch_Click" Margin="8,0,0,0" ToolTip="Launch a host account, then have the others join its server as friends — all in a few clicks">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="12" Foreground="#C4B5FD" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Quick Launch"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="Optimize_Click" Margin="8,0,0,0" ToolTip="Applies the best settings for your PC to every alt client">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xEC4A;" Style="{StaticResource Icon}" FontSize="12" Foreground="#67E8F9" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Optimize"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock x:Name="GameHint" Style="{StaticResource Hint}" VerticalAlignment="Center" HorizontalAlignment="Right" TextAlignment="Right" Margin="12,0,0,0"
+                                               Text="Play opens the game page in each profile, and Pluriox presses the blue Play button for you (or turn that off below)."/>
+                                </DockPanel>
+                                <CheckBox x:Name="CloseBrowserBox" Style="{StaticResource Toggle}" Margin="0,14,0,0" Checked="CloseBrowser_Changed" Unchecked="CloseBrowser_Changed"
+                                          ToolTip="Once an account's Roblox client has opened, close the browser window Pluriox opened for it. The client keeps running; nothing else in your browser is touched.">
+                                    <TextBlock Text="Close the browser window once the client opens" Foreground="{StaticResource Muted}"/>
+                                </CheckBox>
+                                <CheckBox x:Name="AutoPlayBox" Style="{StaticResource Toggle}" Margin="0,12,0,0" Checked="AutoPlay_Changed" Unchecked="AutoPlay_Changed"
+                                          ToolTip="After opening the game page (or the host's profile for Quick Launch), Pluriox finds the blue Play / Join button and presses it once for you. It waits for you to pause typing, then puts your focus back. If the page shows a security check, that's left to you.">
+                                    <TextBlock Text="Press Play for me" Foreground="{StaticResource Muted}"/>
+                                </CheckBox>
+                                <CheckBox x:Name="TrayBox" Style="{StaticResource Toggle}" Margin="0,12,0,0" Checked="MinimizeToTray_Changed" Unchecked="MinimizeToTray_Changed"
+                                          ToolTip="When on, minimizing Pluriox hides it to the system tray (bottom-right of the taskbar) instead of leaving a taskbar button. Double-click the tray icon to reopen.">
+                                    <TextBlock Text="Minimize to the system tray" Foreground="{StaticResource Muted}"/>
+                                </CheckBox>
+                                <Border x:Name="TeleportFixMsg" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,8" CornerRadius="8" Background="#1FF59E0B">
+                                    <TextBlock x:Name="TeleportFixText" Foreground="#FCD34D" FontSize="12" TextWrapping="Wrap"/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Running clients + layout -->
+                        <Border x:Name="ClientsCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <ComboBox x:Name="LayoutBox" Width="150" SelectionChanged="LayoutBox_SelectionChanged" ToolTip="How to arrange the Roblox windows"/>
+                                        <Button Click="Arrange_Click" Margin="8,0,0,0" ToolTip="Arrange all Roblox windows on one screen so you can see every account">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8A9;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Arrange"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Click="MinimizeAlts_Click" Margin="8,0,0,0" ToolTip="Minimize all alt windows">
+                                            <TextBlock Text="&#xE921;" Style="{StaticResource Icon}" FontSize="12"/>
+                                        </Button>
+                                        <Button Style="{StaticResource DangerBtn}" Click="CloseAll_Click" Margin="8,0,0,0" ToolTip="Close every Roblox client">
+                                            <TextBlock Text="&#xE71A;" Style="{StaticResource Icon}" FontSize="12" Foreground="White"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Running clients" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <ComboBox x:Name="MonitorBox" Width="220" SelectionChanged="MonitorBox_SelectionChanged" Margin="0,0,16,8" ToolTip="Which screen to arrange windows on"/>
+                                    <CheckBox x:Name="AutoArrangeBox" Style="{StaticResource Toggle}" Margin="0,0,20,8" Checked="LayoutOption_Changed" Unchecked="LayoutOption_Changed"
+                                              ToolTip="Re-arrange automatically whenever a client opens or closes">
+                                        <TextBlock Text="Auto-arrange" Foreground="{StaticResource Muted}"/>
+                                    </CheckBox>
+                                    <CheckBox x:Name="LabelWindowsBox" Style="{StaticResource Toggle}" Margin="0,0,0,8" Checked="LayoutOption_Changed" Unchecked="LayoutOption_Changed"
+                                              ToolTip="Rename each Roblox window to its account name so you can tell them apart in the taskbar and Alt+Tab">
+                                        <TextBlock Text="Name windows by account" Foreground="{StaticResource Muted}"/>
+                                    </CheckBox>
+                                </WrapPanel>
+
+                                <StackPanel x:Name="NoClients" HorizontalAlignment="Center" Margin="0,12,0,10">
+                                    <Border Width="52" Height="52" CornerRadius="26" Background="#1A06B6D4" HorizontalAlignment="Center">
+                                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="22" Foreground="#67E8F9" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="No Roblox clients running" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,2"/>
+                                    <TextBlock Text="Press Launch all, or Play on an account." Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                                <ItemsControl x:Name="ClientsList" ItemTemplate="{StaticResource ClientRowTemplate}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= ACCOUNTS ================= -->
+                <ScrollViewer x:Name="PageAccounts" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="28,8,28,28">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="&#xE8FA;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Add an account" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,14"
+                                           Text="Each account gets its own browser profile, so logins never mix. First time: press Play, log in on roblox.com, then press Play on the game. Pluriox never sees your password."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.2*"/>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewLabel" Grid.Column="0" Tag="Account name, e.g. Main or Alt 1" KeyDown="NewLabel_KeyDown"/>
+                                    <ComboBox x:Name="BrowserBox" Grid.Column="1" Margin="8,0,0,0" SelectionChanged="BrowserBox_SelectionChanged"/>
+                                    <ComboBox x:Name="ProfileBox" Grid.Column="2" Margin="8,0,0,0"
+                                              ToolTip="Pick an existing browser profile, or (new profile) to make a fresh one just for this account"/>
+                                    <Button Grid.Column="3" Style="{StaticResource Primary}" Margin="8,0,0,0" Click="AddAccount_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Add" Foreground="White"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="AccountsCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock x:Name="AccountsCount" DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xE716;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Your accounts" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                                           Text="Tap the star to mark your main account. The main account keeps full quality and is never optimized or nudged; every other account is treated as an alt."/>
+
+                                <StackPanel x:Name="NoAccounts" HorizontalAlignment="Center" Margin="0,18,0,10">
+                                    <Border Width="52" Height="52" CornerRadius="26" Background="#1A8B5CF6" HorizontalAlignment="Center">
+                                        <TextBlock Text="&#xE8FA;" Style="{StaticResource Icon}" FontSize="22" Foreground="#A78BFA" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="No accounts yet" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,2"/>
+                                    <TextBlock Text="Add one above to get started." Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                                </StackPanel>
+
+                                <ItemsControl x:Name="AccountsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="Row" CornerRadius="12" Padding="10" Margin="0,4,0,0" Opacity="0" BorderThickness="1">
+                                                <Border.Background><SolidColorBrush Color="#08FFFFFF"/></Border.Background>
+                                                <Border.BorderBrush><SolidColorBrush Color="#00FFFFFF"/></Border.BorderBrush>
+                                                <Border.RenderTransform><TranslateTransform Y="10"/></Border.RenderTransform>
+                                                <Border.Triggers>
+                                                    <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.35"/>
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.4" EasingFunction="{StaticResource EaseOut}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </EventTrigger>
+                                                </Border.Triggers>
+                                                <DockPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                        <ToggleButton Style="{StaticResource StarToggle}" IsChecked="{Binding IsMain, Mode=OneWay}" Tag="{Binding}" Click="Star_Click"
+                                                                      ToolTip="Main account" Margin="0,0,8,0"/>
+                                                        <Button Style="{StaticResource Primary}" Tag="{Binding}" Click="Play_Click" MinWidth="110">
+                                                            <Grid>
+                                                                <StackPanel Orientation="Horizontal" Visibility="{Binding IsLaunching, Converter={StaticResource InvBoolToVis}}">
+                                                                    <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" Margin="0,0,8,0"/>
+                                                                    <TextBlock Text="Play" Foreground="White"/>
+                                                                </StackPanel>
+                                                                <StackPanel Orientation="Horizontal" Visibility="{Binding IsLaunching, Converter={StaticResource BoolToVis}}">
+                                                                    <ContentControl Style="{StaticResource Spinner}" Margin="0,0,8,0"/>
+                                                                    <TextBlock Text="Launching" Foreground="White"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Button>
+                                                        <Button Style="{StaticResource IconDanger}" Tag="{Binding}" Click="Remove_Click" ToolTip="Remove account" Margin="8,0,0,0">
+                                                            <TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                    <Border Width="40" Height="40" CornerRadius="20" Background="{Binding AvatarBrush}" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Initial}" FontWeight="Bold" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14"/>
+                                                            <Border Style="{StaticResource Chip}" Background="#26F59E0B" Visibility="{Binding IsMain, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="★ Main" Foreground="#FCD34D" FontSize="11" FontWeight="SemiBold"/>
+                                                            </Border>
+                                                            <Border Style="{StaticResource Chip}" Background="#2622C55E" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="● Playing" Foreground="#86EFAC" FontSize="11" FontWeight="SemiBold"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Where}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#12FFFFFF" Duration="0:0:0.18"/>
+                                                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#408B5CF6" Duration="0:0:0.18"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#08FFFFFF" Duration="0:0:0.3"/>
+                                                                <ColorAnimation Storyboard.TargetName="Row" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#00FFFFFF" Duration="0:0:0.3"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                </Trigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <DockPanel Margin="0,18,0,0">
+                                    <TextBlock x:Name="LaunchDelayText" DockPanel.Dock="Right" FontWeight="SemiBold" Width="50" TextAlignment="Right" VerticalAlignment="Center"/>
+                                    <StackPanel DockPanel.Dock="Left" Width="260" VerticalAlignment="Center">
+                                        <TextBlock Text="Launch all: pause between accounts" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Text="Longer gaps are gentler on slower PCs." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                    <Slider x:Name="LaunchDelaySlider" Minimum="3" Maximum="30" Margin="16,0" ValueChanged="LaunchDelay_Changed"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= PERFORMANCE ================= -->
+                <ScrollViewer x:Name="PagePerf" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="28,8,28,28">
+                        <Grid Margin="0,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- PC specs -->
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,14">
+                                        <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                        <TextBlock Text="Your PC" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Processor" Style="{StaticResource Hint}"/>
+                                    <TextBlock x:Name="SpecCpu" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,10"/>
+                                    <TextBlock Text="Memory" Style="{StaticResource Hint}"/>
+                                    <TextBlock x:Name="SpecRam" FontWeight="SemiBold" Margin="0,2,0,4"/>
+                                    <ProgressBar x:Name="RamBar" Style="{StaticResource MemBar}" Minimum="0" Maximum="100" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Graphics" Style="{StaticResource Hint}"/>
+                                    <TextBlock x:Name="SpecGpu" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Recommendation -->
+                            <Border Grid.Column="2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="&#xE9D2;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                        <TextBlock Text="Recommended maximum" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="RecTotal" Text="1" FontSize="44" FontWeight="Bold" Foreground="{StaticResource TitleGradient}"/>
+                                        <TextBlock Text=" clients" FontSize="18" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,10"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="RecDetail" Style="{StaticResource Hint}" FontSize="13" Margin="0,0,0,12"/>
+                                    <UniformGrid Columns="3">
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock x:Name="RecRam" FontWeight="Bold" FontSize="16"/>
+                                            <TextBlock Text="RAM allows" Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock x:Name="RecCpu" FontWeight="Bold" FontSize="16"/>
+                                            <TextBlock Text="CPU allows" Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock x:Name="RecGpu" FontWeight="Bold" FontSize="16"/>
+                                            <TextBlock Text="GPU allows" Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Profiles -->
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button x:Name="UseRecommendedButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="Optimize_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Optimize for my PC" Foreground="White"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="&#xEC4A;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Alt account optimization" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="ProfileHint" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
+                                <UniformGrid Columns="4" Margin="-5,0">
+                                    <RadioButton x:Name="ProfOff" Style="{StaticResource OptionCard}" GroupName="Prof" Checked="Profile_Checked" Tag="Off">
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="18" Foreground="#8C93A6" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Off" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,2"/>
+                                            <TextBlock Text="Alts run like normal Roblox." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="ProfBalanced" Style="{StaticResource OptionCard}" GroupName="Prof" Checked="Profile_Checked" Tag="Balanced">
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE9F5;" Style="{StaticResource Icon}" FontSize="18" Foreground="#93C5FD" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Balanced" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,2"/>
+                                            <TextBlock Text="30 FPS, low graphics, muted, lower priority." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="ProfMax" Style="{StaticResource OptionCard}" GroupName="Prof" Checked="Profile_Checked" Tag="MaxSavings">
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="18" Foreground="#67E8F9" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Max savings" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,2"/>
+                                            <TextBlock Text="15 FPS, efficiency mode, memory trimming. Best for AFK." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="ProfCustom" Style="{StaticResource OptionCard}" GroupName="Prof" Checked="Profile_Checked" Tag="Custom">
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="18" Foreground="#C4B5FD" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Custom" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,2"/>
+                                            <TextBlock Text="Your own mix. Set it in Advanced options." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                </UniformGrid>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0"
+                                           Text="Priority, efficiency mode, memory and mute apply instantly. FPS cap and graphics are written to Roblox's settings and apply to clients started after the change."/>
+
+                                <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource Disclosure}" Margin="0,16,0,0" Checked="Advanced_Toggled" Unchecked="Advanced_Toggled">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,10,0" Foreground="#A78BFA"/>
+                                        <TextBlock Text="Advanced options" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                </ToggleButton>
+
+                                <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed" Margin="4,14,4,0">
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <TextBlock x:Name="FpsText" DockPanel.Dock="Right" FontWeight="SemiBold" Width="80" TextAlignment="Right" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Left" Width="280">
+                                            <TextBlock Text="FPS cap for alts" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Lower FPS = less CPU and GPU. 0 leaves Roblox's setting alone." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                        <Slider x:Name="FpsSlider" Minimum="0" Maximum="60" Margin="16,0" ValueChanged="Advanced_Changed"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="LowGfxBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Lowest graphics for alts" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Graphics quality 1. Saves a lot of GPU and video memory." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <ComboBox x:Name="PriorityBox" DockPanel.Dock="Right" Width="160" SelectionChanged="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="CPU priority" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Lower priority lets your main game and other apps go first." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="EcoBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Efficiency mode" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Windows runs the client on power-saving cores and clocks (same as Task Manager's Efficiency mode)." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="TrimBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed" Margin="16,0,0,0"/>
+                                        <TextBlock x:Name="TrimText" DockPanel.Dock="Right" FontWeight="SemiBold" Width="70" TextAlignment="Right" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Left" Width="280">
+                                            <TextBlock Text="Free up memory" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Pushes idle alt memory out of RAM every few minutes so more clients fit." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                        <Slider x:Name="TrimSlider" Minimum="1" Maximum="15" Margin="16,0" ValueChanged="Advanced_Changed"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="MuteBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Mute alts" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Mutes alt clients in the Windows volume mixer. Your main account keeps its sound." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="CoresBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Keep alts off half the CPU" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Leaves the first half of your CPU threads free for your main game and PC." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <CheckBox x:Name="UnknownBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Also optimize other Roblox clients" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Includes clients that weren't started from Pluriox." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource SettingRow}" Margin="0">
+                                        <CheckBox x:Name="OptimizeMainBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Advanced_Changed" Unchecked="Advanced_Changed"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Also optimize my main account" Style="{StaticResource SettingTitle}"/>
+                                            <TextBlock Text="Off by default. Turn on to apply the same limits to your ★ main client too." Style="{StaticResource Hint}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= AFK ================= -->
+                <ScrollViewer x:Name="PageAfk" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="28,8,28,28">
+                        <Border Style="{StaticResource Card}" Padding="22">
+                            <DockPanel>
+                                <CheckBox x:Name="AfkBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="Afk_Changed" Unchecked="Afk_Changed" RenderTransformOrigin="1,0.5">
+                                    <CheckBox.LayoutTransform><ScaleTransform ScaleX="1.35" ScaleY="1.35"/></CheckBox.LayoutTransform>
+                                </CheckBox>
+                                <Border Width="52" Height="52" CornerRadius="16" Background="{StaticResource AccentGradient}" DockPanel.Dock="Left" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="24" Foreground="White" HorizontalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="16,0,16,0">
+                                    <TextBlock Text="AFK mode" FontSize="18" FontWeight="SemiBold"/>
+                                    <TextBlock Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,0"
+                                               Text="Keeps your alts in the game while you're away or busy: stops Roblox's 20-minute idle kick and switches alts to Max savings so they use as little of your PC as possible."/>
+                                    <Border Background="#1FF59E0B" CornerRadius="8" Padding="10,6" Margin="0,10,0,0" HorizontalAlignment="Left">
+                                        <TextBlock Foreground="#FCD34D" FontSize="12" TextWrapping="Wrap"
+                                                   Text="Some games don't allow AFK farming. Check the game's rules before using it there."/>
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Click="NudgeNow_Click" ToolTip="Nudge every AFK client right now">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE7C8;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0"/>
+                                            <TextBlock Text="Nudge now"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Anti-idle" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,16"
+                                           Text="Pluriox waits until you pause for a moment, then briefly sends one tiny input to each alt that needs it (about a tenth of a second each) and puts your window and cursor right back. Clients you're using yourself are skipped."/>
+
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBlock x:Name="NudgeEveryText" DockPanel.Dock="Right" FontWeight="SemiBold" Width="70" TextAlignment="Right" VerticalAlignment="Center"/>
+                                    <StackPanel DockPanel.Dock="Left" Width="280">
+                                        <TextBlock Text="Nudge every" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Text="Roblox kicks after 20 minutes. 15 is a safe default." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                    <Slider x:Name="NudgeEverySlider" Minimum="5" Maximum="18" Margin="16,0" ValueChanged="AfkOption_Changed"/>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBlock x:Name="WaitIdleText" DockPanel.Dock="Right" FontWeight="SemiBold" Width="70" TextAlignment="Right" VerticalAlignment="Center"/>
+                                    <StackPanel DockPanel.Dock="Left" Width="280">
+                                        <TextBlock Text="Wait for you to pause" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Text="Only nudge after you haven't typed or moved the mouse for this long." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                    <Slider x:Name="WaitIdleSlider" Minimum="1" Maximum="30" Margin="16,0" ValueChanged="AfkOption_Changed"/>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox x:Name="NudgeActionBox" DockPanel.Dock="Right" Width="200" SelectionChanged="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Nudge with" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Text="Jump works almost everywhere. Right-click doesn't move your character at all." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <CheckBox x:Name="AfkMainBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Keep my main account alive too" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Text="Off by default, so nothing touches the account you're playing on." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}" Margin="0">
+                                    <CheckBox x:Name="AutoReconnectBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Auto-reconnect dropped clients" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                   Text="When a client loses connection (error 277), Pluriox presses Roblox's Reconnect button for it: up to 3 tries, waiting longer each time, and only when you pause. Works without AFK mode. Follows the main-account setting above."/>
+                                        <Border Background="#1FEF4444" CornerRadius="8" Padding="10,6" Margin="0,8,0,0" HorizontalAlignment="Left">
+                                            <TextBlock Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"
+                                                       Text="Pluriox never solves Roblox's &quot;press and hold&quot; check, and never presses Reconnect on a 276. Don't solve the check inside the Roblox window: Roblox then signs that window in as the last account used on this PC, and the windows start kicking each other (276)."/>
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}" Margin="0,16,0,16">
+                                    <CheckBox x:Name="AutoRelaunchBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Relaunch clients that hit the security check" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                   Text="Closes that client and launches the account again through its browser (Play is pressed for you). If your main is in the game, it follows the main into the same server. One at a time, at most 3 times per account in 30 minutes; after that Pluriox alerts you instead."/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}" Margin="0">
+                                    <CheckBox x:Name="MassRestartBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="AfkOption_Changed" Unchecked="AfkOption_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Restart everything if all clients drop at once" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                   Text="When every client loses connection together (your internet blipped), Pluriox waits for the internet, closes every client, then Quick Launches them: the main first, then the others join its server. At most 3 times an hour."/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================= GAMES ================= -->
+                <ScrollViewer x:Name="PageGames" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="28,8,28,28">
+                        <Border Style="{StaticResource Card}" Padding="22">
+                            <DockPanel>
+                                <Border Width="52" Height="52" CornerRadius="16" Background="{StaticResource AccentGradient}" DockPanel.Dock="Left" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="24" Foreground="White" HorizontalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="16,0,0,0">
+                                    <TextBlock Text="Games" FontSize="18" FontWeight="SemiBold"/>
+                                    <TextBlock Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,14" TextWrapping="Wrap"
+                                               Text="Pick the game you're playing, then choose what Pluriox does in every client when it joins that game. Pluriox looks at each window and clicks for you, one client at a time, only while you pause, and puts your focus back."/>
+                                    <DockPanel>
+                                        <TextBlock Text="Game you're playing" Style="{StaticResource SettingTitle}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                        <ComboBox x:Name="GamePickBox" Width="260" HorizontalAlignment="Left" SelectionChanged="GamePick_Changed"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="GameNoneHint" Style="{StaticResource Hint}" Margin="0,10,0,0" TextWrapping="Wrap"
+                                               Text="More games and actions come with Pluriox updates."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border x:Name="GameActionsCard" Style="{StaticResource Card}" Padding="22" Margin="0,12,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <Button Click="GameRunNow_Click" ToolTip="Run the chosen actions now in every client that's in this game">
+                                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Run now"/></StackPanel>
+                                        </Button>
+                                        <Button Click="GameStop_Click" Margin="8,0,0,0" ToolTip="Stop any action that's running">
+                                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71A;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Stop"/></StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock x:Name="GameActionsTitle" Text="When a client joins" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Style="{StaticResource Hint}" Text="Runs in every client (your main too) each time it joins the game." TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <StackPanel x:Name="GameActionsPanel"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+            </Grid>
+        </Grid>
+
+        <!-- ===== Toasts ===== -->
+        <StackPanel x:Name="ToastHost" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,22" Width="340"/>
+
+        <!-- ===== Quick Launch overlay ===== -->
+        <Grid x:Name="QuickLayer" Visibility="Collapsed">
+            <Rectangle x:Name="QuickDim" Fill="#B3050608" MouseLeftButtonDown="QuickClose_Click"/>
+            <Border x:Name="QuickCard" Width="520" MaxHeight="680" Padding="24" CornerRadius="18" Background="{StaticResource SurfaceSolid}"
+                    BorderBrush="{StaticResource CardBorder}" BorderThickness="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="8" Opacity="0.6"/></Border.Effect>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconDanger}" Click="QuickClose_Click" VerticalAlignment="Top">
+                            <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="40" Height="40" CornerRadius="12" Background="{StaticResource AccentGradient}">
+                                <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="18" Foreground="White" HorizontalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Quick Launch" FontSize="18" FontWeight="SemiBold"/>
+                                <TextBlock Text="Opens a host, then opens its profile in the others — press Join on each to follow it in." Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Friends warning -->
+                    <Border x:Name="QuickWarn" DockPanel.Dock="Top" Background="#1FF59E0B" CornerRadius="10" Padding="12,10" Margin="0,14,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="14" Foreground="#FCD34D" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                                <TextBlock Foreground="#FCD34D" FontSize="12" TextWrapping="Wrap" MaxWidth="420"
+                                           Text="For the others to join, every account must be friends with the host (and the host's join setting must allow friends). Add each other as friends first."/>
+                            </StackPanel>
+                            <CheckBox x:Name="QuickDontWarn" Style="{StaticResource Toggle}" Margin="0,10,0,0">
+                                <TextBlock Text="They're all friends — don't show this again" Foreground="#FCD34D" FontSize="12"/>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Host -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,16,0,0">
+                        <TextBlock Text="Host (everyone joins this account)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="QuickHostBox" SelectionChanged="QuickHost_Changed"/>
+                    </StackPanel>
+
+                    <!-- Start button pinned to bottom -->
+                    <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0">
+                        <TextBlock x:Name="QuickCount" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                        <Button x:Name="QuickStartButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="QuickStart_Click" MinWidth="150">
+                            <Grid>
+                                <StackPanel x:Name="QuickStartIdle" Orientation="Horizontal">
+                                    <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Start Quick Launch" Foreground="White"/>
+                                </StackPanel>
+                                <StackPanel x:Name="QuickStartBusy" Orientation="Horizontal" Visibility="Collapsed">
+                                    <ContentControl Style="{StaticResource Spinner}" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="QuickStartText" Text="Working… (click to stop)" Foreground="White"/>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </Grid>
+
+                    <!-- Account checklist -->
+                    <StackPanel Margin="0,16,0,0">
+                        <DockPanel Margin="0,0,0,6">
+                            <CheckBox x:Name="QuickSelectAll" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="QuickSelectAll_Click">
+                                <TextBlock Text="Select all" Foreground="{StaticResource Muted}"/>
+                            </CheckBox>
+                            <TextBlock Text="Accounts to join" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="QuickList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="10" Padding="8" Margin="0,3,0,0" Background="#08FFFFFF">
+                                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding Selected, Mode=TwoWay}" Click="QuickItem_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Account.AvatarBrush}" Margin="2,0,0,0">
+                                                        <TextBlock Text="{Binding Account.Initial}" FontWeight="Bold" FontSize="12" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Account.Label}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                    <Border Style="{StaticResource Chip}" Background="#2622C55E" Visibility="{Binding Account.IsRunning, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="running" Foreground="#86EFAC" FontSize="10"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== Confirm dialog ===== -->
+        <Grid x:Name="DialogLayer" Visibility="Collapsed">
+            <Rectangle x:Name="DialogDim" Fill="#B3050608" MouseLeftButtonDown="DialogDim_Click"/>
+            <Border x:Name="DialogCard" Width="440" Padding="24" CornerRadius="18" Background="{StaticResource SurfaceSolid}"
+                    BorderBrush="{StaticResource CardBorder}" BorderThickness="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="8" Opacity="0.6"/></Border.Effect>
+                <StackPanel>
+                    <Border x:Name="DialogIconBg" Width="44" Height="44" CornerRadius="22" HorizontalAlignment="Left">
+                        <TextBlock x:Name="DialogIcon" Style="{StaticResource Icon}" FontSize="18" HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="DialogTitle" FontSize="18" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock x:Name="DialogMessage" Style="{StaticResource Hint}" FontSize="13"/>
+                    <CheckBox x:Name="DialogCheck" Style="{StaticResource Toggle}" Margin="0,16,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="DialogCheckText" TextWrapping="Wrap" MaxWidth="320"/>
+                    </CheckBox>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                        <Button Content="Cancel" Click="DialogCancel_Click"/>
+                        <Button x:Name="DialogConfirm" Margin="10,0,0,0" Click="DialogConfirm_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

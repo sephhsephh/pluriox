@@ -1,0 +1,118 @@
+<Window x:Class="Pluriox.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pluriox" Width="820" Height="720" MinWidth="680" MinHeight="560"
+        Background="{StaticResource Bg}" FontFamily="Segoe UI" FontSize="13"
+        WindowStartupLocation="CenterScreen">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="18">
+
+            <!-- Header + multi-instance status -->
+            <DockPanel Margin="0,0,0,14">
+                <TextBlock Text="Pluriox" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                <Border x:Name="StatusPill" CornerRadius="12" Padding="10,4" Margin="14,0,0,0"
+                        VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <TextBlock x:Name="StatusText" FontWeight="SemiBold" Foreground="#111"/>
+                </Border>
+                <Button x:Name="FixButton" Content="Close Roblox &amp; enable" Style="{StaticResource Primary}"
+                        HorizontalAlignment="Right" Click="FixButton_Click" Visibility="Collapsed"/>
+            </DockPanel>
+            <TextBlock x:Name="StatusDetail" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+            <!-- Game -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Game" Style="{StaticResource H2}"/>
+                    <DockPanel>
+                        <CheckBox x:Name="TeleportFixBox" DockPanel.Dock="Right" Margin="12,0,0,0"
+                                  Content="Teleport fix (error 773)" Checked="TeleportFix_Changed" Unchecked="TeleportFix_Changed"
+                                  ToolTip="Stops clients from overwriting each other's login, which breaks teleports. Turn on before opening clients."/>
+                        <TextBox x:Name="GameBox" LostFocus="GameBox_LostFocus"
+                                 ToolTip="Paste a roblox.com game link or a place ID. Leave empty to open the Roblox home page."/>
+                    </DockPanel>
+                    <TextBlock Text="Game link or place ID. Play joins this game directly; leave empty to open roblox.com."
+                               Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="TeleportFixMsg" Foreground="{StaticResource Warn}" FontSize="12" Margin="0,4,0,0"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Accounts -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Accounts" Style="{StaticResource H2}"/>
+                    <TextBlock Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="Each account uses its own browser profile. The first time, press Play, log in to that account on roblox.com, then press Play on the game. Pluriox never sees your password."/>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewLabel" Grid.Column="0" ToolTip="A name for this account, e.g. Main or Alt 1"/>
+                        <ComboBox x:Name="BrowserBox" Grid.Column="1" Margin="6,0,0,0" SelectionChanged="BrowserBox_SelectionChanged"/>
+                        <ComboBox x:Name="ProfileBox" Grid.Column="2" Margin="6,0,0,0"
+                                  ToolTip="Pick an existing browser profile, or (new profile) to make a fresh one just for this account"/>
+                        <Button Grid.Column="3" Content="Add account" Margin="6,0,0,0" Click="AddAccount_Click"/>
+                    </Grid>
+
+                    <TextBlock x:Name="NoAccounts" Text="No accounts yet. Type a name above and press Add account."
+                               Foreground="{StaticResource Muted}"/>
+                    <ItemsControl x:Name="AccountsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,8">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                            <Button Content="Play" Style="{StaticResource Primary}" Tag="{Binding}" Click="Play_Click"/>
+                                            <Button Content="Remove" Tag="{Binding}" Click="Remove_Click"/>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Where}" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Running clients -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="Tile windows" Click="Tile_Click"/>
+                            <Button Content="Close all" Click="CloseAll_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ClientsHeader" Text="Running clients" Style="{StaticResource H2}" Margin="0"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="NoClients" Text="No Roblox clients running." Foreground="{StaticResource Muted}"/>
+                    <ItemsControl x:Name="ClientsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
+                                    <DockPanel>
+                                        <Button Content="Close" DockPanel.Dock="Right" Tag="{Binding Pid}" Click="CloseClient_Click"/>
+                                        <TextBlock VerticalAlignment="Center">
+                                            <Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"/>
+                                            <Run Text="   PID " Foreground="#9AA0AA"/><Run Text="{Binding Pid, Mode=OneWay}" Foreground="#9AA0AA"/>
+                                            <Run Text="   started " Foreground="#9AA0AA"/><Run Text="{Binding Started, Mode=OneWay}" Foreground="#9AA0AA"/>
+                                            <Run Text="   " /><Run Text="{Binding Memory, Mode=OneWay}" Foreground="#9AA0AA"/>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</Window>
