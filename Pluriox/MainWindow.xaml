@@ -372,6 +372,12 @@
                                         <Button Click="MinimizeAlts_Click" Margin="8,0,0,0" ToolTip="Minimize all alt windows">
                                             <TextBlock Text="&#xE921;" Style="{StaticResource Icon}" FontSize="12"/>
                                         </Button>
+                                        <Button Click="ResetLaunches_Click" Margin="8,0,0,0" ToolTip="Reset launches: forget launches stuck on &quot;launching&quot; and re-check which account each window is. Running clients stay open.">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE777;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Reset"/>
+                                            </StackPanel>
+                                        </Button>
                                         <Button Style="{StaticResource DangerBtn}" Click="CloseAll_Click" Margin="8,0,0,0" ToolTip="Close every Roblox client">
                                             <TextBlock Text="&#xE71A;" Style="{StaticResource Icon}" FontSize="12" Foreground="White"/>
                                         </Button>
@@ -788,6 +794,14 @@
                                     <StackPanel>
                                         <TextBlock Text="Nudge with" Style="{StaticResource SettingTitle}"/>
                                         <TextBlock Text="Jump works almost everywhere. Right-click doesn't move your character at all." Style="{StaticResource Hint}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <CheckBox x:Name="PreventSleepBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" Checked="PreventSleep_Changed" Unchecked="PreventSleep_Changed"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Prevent PC from sleeping" Style="{StaticResource SettingTitle}"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                   Text="While Pluriox is open, Windows won't go to sleep, so your clients keep farming overnight. The screen can still turn off. Works without AFK mode."/>
                                     </StackPanel>
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">

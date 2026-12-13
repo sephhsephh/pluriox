@@ -35,6 +35,7 @@ public partial class MainWindow
         {
             foreach (var e in _net.Poll(rows.Select(r => (r.Pid, r.StartTime)).ToList()))
                 if (rows.FirstOrDefault(r => r.Pid == e.Pid) is { } row) OnNetEvent(row, e);
+            VerifyIdentities(rows);
             CheckMassDrop(rows);
             _ = CheckFollowFailedAsync(rows);
             foreach (var r in rows) if (_net.Get(r.Pid) is { State: NetState.InGame, WrongAccount: false } n) OnJoinedGame(r, n);

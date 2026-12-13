@@ -158,6 +158,7 @@ public partial class MainWindow
 
             // Same as the "Close every client" button, without the confirmation.
             RobloxClients.CloseAll();
+            ClearLaunchQueue();
             for (int i = 0; i < 20 && RobloxClients.Count() > 0; i++) await Task.Delay(500);
             Refresh();
             await Task.Delay(1500);

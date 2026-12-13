@@ -113,6 +113,8 @@ public partial class MainWindow
         Browsers.Open(slot.BrowserExe, slot.ProfileDirectory, url);
         slot.IsLaunching = true;
         bool join = url.Contains("/users/", StringComparison.OrdinalIgnoreCase);
+        // One waiting launch per account: an older one that never got its client must not claim this one's.
+        _pending.RemoveAll(p => p.Slot == slot);
         var pending = new PendingLaunch(slot, slot.BrowserExe, before) { Join = join };
         _pending.Add(pending);
         if (_settings.AutoPressPlay) _ = AutoPressAsync(pending, join);
@@ -195,6 +197,7 @@ public partial class MainWindow
                 "Every running client will be closed. Anything unsaved in those games will be lost.",
                 "Close all", danger: true)) return;
         RobloxClients.CloseAll();
+        ClearLaunchQueue();
         Refresh();
     }
 

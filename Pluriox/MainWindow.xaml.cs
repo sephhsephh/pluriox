@@ -236,7 +236,8 @@ public partial class MainWindow : Window
             var row = _clients.FirstOrDefault(r => r.Pid == info.Pid);
             if (row == null)
             {
-                var slot = FindLinkedAccount(info) ?? (_firstRefresh ? null : ClaimPending(info));
+                bool trusted = false;
+                var slot = FindLinkedAccount(info) ?? (_firstRefresh ? null : ClaimPending(info, out trusted));
                 if (slot != null && !_settings.ClientLinks.Any(l => l.Pid == info.Pid))
                 {
                     _settings.ClientLinks.Add(new ClientLink(info.Pid, info.StartTime.Ticks, slot.Label));
@@ -249,6 +250,7 @@ public partial class MainWindow : Window
                     Account = slot?.Label ?? "Roblox client",
                     FromPluriox = slot != null,
                     AvatarBrush = slot?.AvatarBrush ?? (Brush)FindResource("AccentGradient"),
+                    ClaimTrusted = trusted,
                 };
                 _clients.Add(row);
                 changed = true;
@@ -259,7 +261,7 @@ public partial class MainWindow : Window
         }
 
         // Launches where no client appeared in time (the Play button was never pressed, or still logging in).
-        foreach (var p in _pending.Where(p => DateTime.Now - p.At > TimeSpan.FromSeconds(240)).ToList())
+        foreach (var p in _pending.Where(p => DateTime.Now - p.At > TimeSpan.FromSeconds(120)).ToList())
         {
             _pending.Remove(p);
             p.Slot.IsLaunching = false;
@@ -300,11 +302,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Matches a newly started client to the oldest account waiting for one.</summary>
-    private AccountSlot? ClaimPending(ClientInfo info)
+    private AccountSlot? ClaimPending(ClientInfo info, out bool trusted)
     {
+        trusted = false;
         if (_pending.Count == 0) return null;
         var p = _pending[0];
         if (info.StartTime < p.At.AddSeconds(-3)) return null;
+        // Only one launch was waiting, and it was recent: this client can only be that account.
+        trusted = _pending.Count == 1 && info.StartTime - p.At < TimeSpan.FromSeconds(90);
         _pending.RemoveAt(0);
         p.Slot.IsLaunching = false;
         // The client is up, so the browser has done its job: close the tab it opened, then its window.

@@ -18,6 +18,8 @@ public partial class MainWindow
         NudgeActionBox.SelectedIndex = (int)Afk.Action;
         AfkMainBox.IsChecked = Afk.IncludeMain;
         AutoReconnectBox.IsChecked = Afk.AutoReconnect;
+        PreventSleepBox.IsChecked = _settings.PreventSleep;
+        ApplySleepSetting();
         AutoRelaunchBox.IsChecked = Afk.AutoRelaunchOnCheck;
         MassRestartBox.IsChecked = Afk.MassRestart;
         RestartAllOnCheckBox.IsChecked = Afk.RestartAllOnCheck;
@@ -92,6 +94,22 @@ public partial class MainWindow
         Afk.RestartAllOnCheck = RestartAllOnCheckBox.IsChecked == true;
         UpdateAfkLabels();
         Save();
+    }
+
+    private void PreventSleep_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_syncingUi || _loading) return;
+        _settings.PreventSleep = PreventSleepBox.IsChecked == true;
+        ApplySleepSetting();
+        Save();
+        Toast(_settings.PreventSleep ? "Your PC won't go to sleep while Pluriox is open." : "Your PC can go to sleep again as usual.", ToastKind.Info);
+    }
+
+    /// <summary>Tells Windows to stay awake (or not) for as long as Pluriox runs. Windows undoes it when Pluriox closes.</summary>
+    private void ApplySleepSetting()
+    {
+        if (App.Demo) return;
+        Native.SetThreadExecutionState(_settings.PreventSleep ? Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED : Native.ES_CONTINUOUS);
     }
 
     private void AfkOption_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => AfkOption_Changed(sender, (RoutedEventArgs)e);

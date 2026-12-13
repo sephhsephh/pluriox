@@ -11,13 +11,21 @@ public sealed class ClientRow : Observable
 {
     public int Pid { get; init; }
     public DateTime StartTime { get; init; }
-    public string Account { get; init; } = "Roblox client";
-    public bool FromPluriox { get; init; }
+    private string _account = "Roblox client";
+    /// <summary>The account this window belongs to. Corrected later if the Roblox user id inside says otherwise.</summary>
+    public string Account { get => _account; set { if (Set(ref _account, value)) Raise(nameof(Initial)); } }
+    private bool _fromPluriox;
+    public bool FromPluriox { get => _fromPluriox; set { if (Set(ref _fromPluriox, value)) Raise(nameof(RoleText)); } }
     private bool _isMain;
     public bool IsMain { get => _isMain; set { if (Set(ref _isMain, value)) Raise(nameof(RoleText)); } }
     public string RoleText => IsMain ? "MAIN" : FromPluriox ? "ALT" : "OTHER";
     public string Initial => Account.Length > 0 ? Account[..1].ToUpperInvariant() : "R";
-    public Brush? AvatarBrush { get; init; }
+    private Brush? _avatar;
+    public Brush? AvatarBrush { get => _avatar; set => Set(ref _avatar, value); }
+    /// <summary>Its account came from a launch that could only have been this one (one launch waiting, recent).</summary>
+    public bool ClaimTrusted { get; set; }
+    /// <summary>The Roblox user id in this client's log has been checked against the accounts.</summary>
+    public bool IdChecked { get; set; }
 
     public IntPtr Hwnd { get; set; }
 

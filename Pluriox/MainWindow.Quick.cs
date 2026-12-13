@@ -129,6 +129,14 @@ public partial class MainWindow
 
     private async Task RunQuickLaunch(AccountSlot host, List<AccountSlot> joiners, CancellationToken token)
     {
+        // Start clean: launches from an earlier run that never got a client would otherwise claim this
+        // run's windows (wrong names), and an account stuck on "launching" couldn't be launched again.
+        foreach (var a in joiners.Append(host).Where(a => !a.IsRunning))
+        {
+            _pending.RemoveAll(p => p.Slot == a);
+            a.IsLaunching = false;
+        }
+
         // 1) Host first, unless it's already in a game.
         JoinInfo? hostJoin = null;
         if (!host.IsRunning)
@@ -187,8 +195,40 @@ public partial class MainWindow
             if (done < joiners.Count) await Task.Delay(TimeSpan.FromSeconds(_settings.LaunchDelaySeconds), token);
         }
 
-        Toast(done == 0 ? "No accounts opened." : $"{host.Label} is hosting. Opened {host.Label}'s profile in {done} account{(done == 1 ? "" : "s")} — press the blue Join button on each to drop into the same server.", ToastKind.Success);
+        Toast(done == 0 ? "No accounts opened." : $"{host.Label} is hosting. Opened {host.Label}'s profile in {done} account{(done == 1 ? "" : "s")}" +
+              (_settings.AutoPressPlay ? "; Pluriox presses Join on each." : " — press the blue Join button on each to drop into the same server."), ToastKind.Success);
         CloseOverlay(QuickLayer, QuickDim, QuickCard);
+
+        // 3) Make sure everyone actually got in (in the background, so the Quick Launch panel is free).
+        if (done > 0 && !token.IsCancellationRequested) _ = EnsureJoinedAsync(joiners, followUrl);
+    }
+
+    private CancellationTokenSource _ensureCts = new();
+
+    /// <summary>An account whose client never appeared within 100 s is launched once more.</summary>
+    private async Task EnsureJoinedAsync(List<AccountSlot> joiners, string followUrl)
+    {
+        var token = _ensureCts.Token;
+        try
+        {
+            var waitUntil = DateTime.Now + TimeSpan.FromSeconds(100);
+            while (DateTime.Now < waitUntil && joiners.Any(j => !j.IsRunning))
+                await Task.Delay(3000, token);
+            var missing = joiners.Where(j => !j.IsRunning).ToList();
+            if (missing.Count == 0) return;
+            Toast($"{string.Join(", ", missing.Select(m => m.Label))} didn't open. Trying {(missing.Count == 1 ? "it" : "them")} once more…", ToastKind.Warning);
+            foreach (var slot in missing)
+            {
+                token.ThrowIfCancellationRequested();
+                if (slot.IsRunning) continue;
+                _pending.RemoveAll(p => p.Slot == slot);
+                slot.IsLaunching = false;
+                try { PrepareGraphicsFor(slot); OpenInBrowser(slot, followUrl); }
+                catch (Exception ex) { Toast($"Couldn't open {slot.Label}: {ex.Message}", ToastKind.Error); }
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(_settings.LaunchDelaySeconds, 10)), token);
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     // ================= Overlay animation =================

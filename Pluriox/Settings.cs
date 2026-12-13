@@ -29,6 +29,11 @@ public sealed class AccountSlot : Observable
     public string BrowserName { get; set; } = "";
     public string BrowserExe { get; set; } = "";
     public string ProfileDirectory { get; set; } = "";
+    /// <summary>
+    /// The Roblox user id signed in to this browser profile, learned from the clients it launches. Used to
+    /// check which account a window really is, so labels can't get mixed up.
+    /// </summary>
+    public long RobloxUserId { get; set; }
     /// <summary>True when Pluriox made this browser profile, so it may offer to delete it.</summary>
     public bool CreatedByPluriox { get; set; }
 
@@ -96,6 +101,8 @@ public sealed class Settings
     public bool MinimizeToTray { get; set; }
     /// <summary>Press the blue Play (or Join) button on the page Pluriox opened, so launching is one click.</summary>
     public bool AutoPressPlay { get; set; } = true;
+    /// <summary>Keep Windows from going to sleep while Pluriox is open (the screen may still turn off).</summary>
+    public bool PreventSleep { get; set; }
     /// <summary>The supported game you're playing (GameCatalog id), and the actions to run when a client joins it.</summary>
     public string GameId { get; set; } = "";
     public List<string> GameActions { get; set; } = [];
