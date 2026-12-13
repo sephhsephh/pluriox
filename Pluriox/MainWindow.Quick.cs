@@ -205,27 +205,34 @@ public partial class MainWindow
 
     private CancellationTokenSource _ensureCts = new();
 
-    /// <summary>An account whose client never appeared within 100 s is launched once more.</summary>
+    /// <summary>
+    /// Keeps launching any account whose client hasn't appeared, until all of them are running: the first
+    /// retry after 100 s, then waiting longer each round (up to 10 minutes). Reset stops it.
+    /// </summary>
     private async Task EnsureJoinedAsync(List<AccountSlot> joiners, string followUrl)
     {
         var token = _ensureCts.Token;
         try
         {
-            var waitUntil = DateTime.Now + TimeSpan.FromSeconds(100);
-            while (DateTime.Now < waitUntil && joiners.Any(j => !j.IsRunning))
-                await Task.Delay(3000, token);
-            var missing = joiners.Where(j => !j.IsRunning).ToList();
-            if (missing.Count == 0) return;
-            Toast($"{string.Join(", ", missing.Select(m => m.Label))} didn't open. Trying {(missing.Count == 1 ? "it" : "them")} once more…", ToastKind.Warning);
-            foreach (var slot in missing)
+            for (int round = 0; ; round++)
             {
-                token.ThrowIfCancellationRequested();
-                if (slot.IsRunning) continue;
-                _pending.RemoveAll(p => p.Slot == slot);
-                slot.IsLaunching = false;
-                try { PrepareGraphicsFor(slot); OpenInBrowser(slot, followUrl); }
-                catch (Exception ex) { Toast($"Couldn't open {slot.Label}: {ex.Message}", ToastKind.Error); }
-                await Task.Delay(TimeSpan.FromSeconds(Math.Max(_settings.LaunchDelaySeconds, 10)), token);
+                var waitUntil = DateTime.Now + TimeSpan.FromSeconds(100) + TimeSpan.FromMinutes(Math.Min(10, round == 0 ? 0 : Math.Pow(2, round - 1)));
+                while (DateTime.Now < waitUntil && joiners.Any(j => !j.IsRunning))
+                    await Task.Delay(3000, token);
+                var missing = joiners.Where(j => !j.IsRunning && !j.IsLaunching).ToList();
+                if (joiners.All(j => j.IsRunning)) return;
+                if (missing.Count == 0) continue; // still on their way
+                Toast($"{string.Join(", ", missing.Select(m => m.Label))} didn't open. Trying again (round {round + 1})…", ToastKind.Warning);
+                foreach (var slot in missing)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (slot.IsRunning) continue;
+                    _pending.RemoveAll(p => p.Slot == slot);
+                    slot.IsLaunching = false;
+                    try { PrepareGraphicsFor(slot); OpenInBrowser(slot, followUrl); }
+                    catch (Exception ex) { Toast($"Couldn't open {slot.Label}: {ex.Message}", ToastKind.Error); }
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Max(_settings.LaunchDelaySeconds, 10)), token);
+                }
             }
         }
         catch (OperationCanceledException) { }

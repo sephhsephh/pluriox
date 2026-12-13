@@ -14,8 +14,25 @@ public partial class MainWindow
     /// <summary>Set from the moment "everyone dropped together" is seen until the restart has finished.</summary>
     private DateTime? _massDropAt;
     private bool _massRestarting;
-    private readonly List<DateTime> _massRestarts = [];
-    private readonly Dictionary<string, List<DateTime>> _autoRelaunches = [];
+    /// <summary>Back-to-back full restarts, and per-account relaunches: (how many in a row, when the last was).</summary>
+    private (int Streak, DateTime Last) _massRestarts;
+    private readonly Dictionary<string, (int Streak, DateTime Last)> _autoRelaunches = [];
+
+    /// <summary>
+    /// Pluriox never gives up, but it doesn't hammer Roblox either: the first retry is immediate, and each
+    /// one straight after another waits longer (1, 2, 4, 8, then 10 minutes at most). Once things have been
+    /// fine for 30 minutes, the count starts over.
+    /// </summary>
+    private static TimeSpan NextRetryPause(ref (int Streak, DateTime Last) r)
+    {
+        if (DateTime.Now - r.Last > TimeSpan.FromMinutes(30)) r.Streak = 0;
+        var pause = r.Streak == 0 ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Min(10, Math.Pow(2, r.Streak - 1)));
+        r.Streak++;
+        r.Last = DateTime.Now + pause;
+        return pause;
+    }
+
+    private static string Describe(TimeSpan t) => t.TotalMinutes >= 1 ? $"{t.TotalMinutes:0} min" : $"{t.TotalSeconds:0} s";
     private readonly HashSet<int> _relaunching = [];
     /// <summary>Relaunches go one at a time, a few seconds apart, so the browser windows don't trip over each other.</summary>
     private readonly SemaphoreSlim _relaunchQueue = new(1, 1);
@@ -41,18 +58,13 @@ public partial class MainWindow
         var slot = _accounts.FirstOrDefault(a => a.Label == row.Account);
         if (slot == null) return false;
 
-        // At most 3 automatic relaunches per account per 30 minutes, so a stubborn check can't loop forever.
-        var recent = _autoRelaunches.TryGetValue(slot.Label, out var list) ? list : _autoRelaunches[slot.Label] = [];
-        recent.RemoveAll(t => DateTime.Now - t > TimeSpan.FromMinutes(30));
-        if (recent.Count >= 3) return false;
-        recent.Add(DateTime.Now);
-
-        _ = AutoRelaunchAsync(row, slot);
+        _ = AutoRelaunchAsync(row, slot, "hit Roblox's security check");
         return true;
     }
 
-    private async Task AutoRelaunchAsync(ClientRow row, AccountSlot slot)
+    private async Task AutoRelaunchAsync(ClientRow row, AccountSlot slot, string why)
     {
+        if (_relaunching.Contains(row.Pid)) return;
         _relaunching.Add(row.Pid);
         bool queued = false;
         try
@@ -64,19 +76,23 @@ public partial class MainWindow
             queued = true;
             if (RecoveryBusy || !RobloxClients.IsRunning(row.Pid)) return;
 
-            Toast($"{slot.Label} hit Roblox's security check. Closing it and launching it again…", ToastKind.Info);
+            var streak = _autoRelaunches.GetValueOrDefault(slot.Label);
+            var pause = NextRetryPause(ref streak);
+            _autoRelaunches[slot.Label] = streak;
+            Toast(pause == TimeSpan.Zero
+                ? $"{slot.Label} {why}. Closing it and launching it again…"
+                : $"{slot.Label} {why} again. Closing it; relaunching in {Describe(pause)} (waiting longer each time in a row).", ToastKind.Info);
             RobloxClients.Close(row.Pid);
             await Task.Delay(2500);
             Refresh();
-            if (!await WaitForInternetAsync(TimeSpan.FromMinutes(5)))
-            {
-                Toast($"No internet, so {slot.Label} wasn't relaunched. Launch it when you're back online.", ToastKind.Warning);
-                return;
-            }
+            if (pause > TimeSpan.Zero) { _relaunchQueue.Release(); queued = false; await Task.Delay(pause, _recoveryCts.Token); await _relaunchQueue.WaitAsync(); queued = true; }
+            if (RecoveryBusy || slot.IsRunning) return;
+            await WaitForInternetAsync(Forever);
             RelaunchIntoGroup(slot);
             // Let this one get through the browser before the next starts.
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(12, _settings.LaunchDelaySeconds + 4)));
         }
+        catch (OperationCanceledException) { /* Reset pressed */ }
         catch (Exception ex) { Toast($"Couldn't relaunch {slot.Label}: {ex.Message}", ToastKind.Error); }
         finally
         {
@@ -127,16 +143,6 @@ public partial class MainWindow
         _massRestarting = true;
         try
         {
-            _massRestarts.RemoveAll(t => DateTime.Now - t > TimeSpan.FromHours(1));
-            if (_massRestarts.Count >= 3)
-            {
-                const string tooMany = "Every client dropped again. Pluriox already restarted them 3 times this hour, so it's leaving this one to you. Your connection may be unstable.";
-                Toast(tooMany, ToastKind.Warning);
-                _tray?.Alert("Pluriox", tooMany);
-                return;
-            }
-            _massRestarts.Add(DateTime.Now);
-
             var accounts = rows.Select(r => _accounts.FirstOrDefault(a => a.Label == r.Account)).OfType<AccountSlot>().Distinct().ToList();
             if (accounts.Count == 0) return;
             var host = accounts.FirstOrDefault(a => a.IsMain)
@@ -150,24 +156,43 @@ public partial class MainWindow
             Toast(msg, ToastKind.Warning);
             _tray?.Alert("Pluriox: restarting all clients", msg);
 
-            if (!await WaitForInternetAsync(TimeSpan.FromMinutes(10)))
+            // Keep going until the main is back in a game; the others then join it (Quick Launch retries them).
+            var stop = _recoveryCts.Token;
+            for (int attempt = 1; ; attempt++)
             {
-                Toast("The internet didn't come back within 10 minutes, so the clients weren't restarted.", ToastKind.Warning);
-                return;
+                // Stops if you turn the option off or press Reset.
+                if (stop.IsCancellationRequested || (reason == null ? !Afk.MassRestart : !Afk.RestartAllOnCheck)) break;
+                var pause = NextRetryPause(ref _massRestarts);
+                if (pause > TimeSpan.Zero)
+                {
+                    Toast($"Restarting all clients again in {Describe(pause)} (try {attempt}; waiting longer each time in a row).", ToastKind.Warning);
+                    await Task.Delay(pause, stop);
+                }
+                await WaitForInternetAsync(Forever);
+
+                // Same as the "Close every client" button, without the confirmation.
+                RobloxClients.CloseAll();
+                ClearLaunchQueue();
+                for (int i = 0; i < 20 && RobloxClients.Count() > 0; i++) await Task.Delay(500);
+                Refresh();
+                await Task.Delay(1500);
+
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+                    if (joiners.Count == 0) Launch(host, quiet: true);
+                    else await RunQuickLaunch(host, joiners, cts.Token);
+                }
+                catch (OperationCanceledException) { }
+
+                // Did the main get into a game? Give it up to 2 minutes; if not, go round again.
+                var until = DateTime.Now + TimeSpan.FromMinutes(2);
+                while (DateTime.Now < until && !MainIsInGame() && !(joiners.Count == 0 && host.IsRunning)) await Task.Delay(3000);
+                if (MainIsInGame() || (!host.IsMain && host.IsRunning)) break;
+                Toast($"{host.Label} didn't get back into a game. Trying the restart again…", ToastKind.Warning);
             }
-
-            // Same as the "Close every client" button, without the confirmation.
-            RobloxClients.CloseAll();
-            ClearLaunchQueue();
-            for (int i = 0; i < 20 && RobloxClients.Count() > 0; i++) await Task.Delay(500);
-            Refresh();
-            await Task.Delay(1500);
-
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
-            if (joiners.Count == 0) Launch(host, quiet: true);
-            else await RunQuickLaunch(host, joiners, cts.Token);
         }
-        catch (OperationCanceledException) { Toast("The automatic restart took too long and stopped.", ToastKind.Warning); }
+        catch (OperationCanceledException) { Toast("Automatic restart stopped.", ToastKind.Info); }
         catch (Exception ex) { Toast($"Automatic restart problem: {ex.Message}", ToastKind.Error); }
         finally
         {
@@ -220,15 +245,8 @@ public partial class MainWindow
             await Task.Delay(2500);
             Refresh();
 
-            // Wait (up to 15 minutes) for the main to be in a game again: reconnected, or relaunched.
-            var end = DateTime.Now + TimeSpan.FromMinutes(15);
-            while (DateTime.Now < end && !MainIsInGame())
-                await Task.Delay(3000);
-            if (!MainIsInGame())
-            {
-                Toast($"Your main didn't get back into a game, so {slot.Label} wasn't relaunched.", ToastKind.Warning);
-                return;
-            }
+            // Wait for the main to be in a game again (reconnected or relaunched), however long that takes.
+            while (!MainIsInGame()) await Task.Delay(3000, _recoveryCts.Token);
             if (RecoveryBusy || slot.IsRunning) return; // a full restart took over, or it's already back
             await _relaunchQueue.WaitAsync();
             queued = true;
@@ -236,6 +254,7 @@ public partial class MainWindow
             RelaunchIntoGroup(slot);
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(12, _settings.LaunchDelaySeconds + 4)));
         }
+        catch (OperationCanceledException) { /* Reset pressed */ }
         catch (Exception ex) { Toast($"Couldn't relaunch {slot.Label}: {ex.Message}", ToastKind.Error); }
         finally
         {
@@ -249,6 +268,10 @@ public partial class MainWindow
         ActiveRows().FirstOrDefault(r => r.IsMain) is { } m
         && _net.Get(m.Pid) is { State: NetState.InGame, WrongAccount: false, CurrentUserId: > 0 } n
         && (n.JoinCount > 0 || DateTime.Now - m.StartTime > TimeSpan.FromMinutes(3));
+
+    private static readonly TimeSpan Forever = TimeSpan.FromDays(3650);
+    /// <summary>Cancelled by the Reset button: stops automatic restarts that are retrying.</summary>
+    private CancellationTokenSource _recoveryCts = new();
 
     /// <summary>Waits until Roblox's website can be reached. False if it timed out.</summary>
     private static async Task<bool> WaitForInternetAsync(TimeSpan timeout)

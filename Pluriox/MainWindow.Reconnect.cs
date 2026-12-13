@@ -127,6 +127,12 @@ public partial class MainWindow
         {
             net.State = NetState.GaveUp;
             net.NextAttempt = default;
+            // Don't stop there: close it and launch it again (keeps going until it's back in).
+            if (Afk.AutoRelaunchOnCheck && row.FromPluriox && _accounts.FirstOrDefault(a => a.Label == row.Account) is { } relaunchSlot)
+            {
+                _ = AutoRelaunchAsync(row, relaunchSlot, $"didn't reconnect after {MaxReconnectTries} tries");
+                return;
+            }
             string msg = $"Couldn't reconnect {row.Account} after {MaxReconnectTries} tries. Check its window.";
             Toast(msg, ToastKind.Warning);
             Native.Flash(row.Hwnd);
@@ -244,6 +250,7 @@ public partial class MainWindow
                 NetState.Captcha when _relaunching.Contains(r.Pid) => ("Security check · relaunching…", false),
                 _ when _relaunching.Contains(r.Pid) && net is { JoinCount: 0 } => ("Main left · rejoining when it's back", false),
                 NetState.Captcha => ("Security check · press Relaunch", true),
+                NetState.GaveUp when _relaunching.Contains(r.Pid) => ("Couldn't reconnect · relaunching…", false),
                 NetState.GaveUp => ("Couldn't reconnect · press Relaunch", true),
                 _ when _gameStatus.TryGetValue(r.Pid, out var g) => (g, false),
                 _ => ("", false),

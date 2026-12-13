@@ -131,6 +131,8 @@ public partial class MainWindow
         _quickCts?.Cancel();
         _ensureCts.Cancel();
         _ensureCts = new CancellationTokenSource();
+        _recoveryCts.Cancel(); // also stops automatic restarts / relaunches that are waiting to retry
+        _recoveryCts = new CancellationTokenSource();
         ClearLaunchQueue();
         _settings.ClientLinks.Clear();
         foreach (var r in ActiveRows())

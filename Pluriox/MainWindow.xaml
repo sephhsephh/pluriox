@@ -828,7 +828,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Relaunch clients that hit the security check" Style="{StaticResource SettingTitle}"/>
                                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                                   Text="Closes that client and launches the account again through its browser (Play is pressed for you). If your main is in the game, it follows the main into the same server. One at a time, at most 3 times per account in 30 minutes; after that Pluriox alerts you instead."/>
+                                                   Text="Closes that client and launches the account again through its browser (Play is pressed for you). If your main is in the game, it follows the main into the same server. One at a time, and it keeps trying until the client is back in; if one fails again straight away, it waits a bit longer each time (up to 10 minutes) so Roblox isn't hammered. Clients that don't reconnect after 3 Reconnect presses are relaunched too."/>
                                     </StackPanel>
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -836,7 +836,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Restart all if one hits the security check" Style="{StaticResource SettingTitle}"/>
                                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                                   Text="Instead of relaunching just that client: close every client, then Quick Launch them all again (the main first, the others join its server). Even if only one client got the check. At most 3 full restarts an hour."/>
+                                                   Text="Instead of relaunching just that client: close every client, then Quick Launch them all again (the main first, the others join its server). Even if only one client got the check. Keeps trying until everyone is back in."/>
                                     </StackPanel>
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource SettingRow}" Margin="0">
@@ -844,7 +844,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Restart everything if all clients drop at once" Style="{StaticResource SettingTitle}"/>
                                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                                   Text="When every client loses connection together (your internet blipped), Pluriox waits for the internet, closes every client, then Quick Launches them: the main first, then the others join its server. At most 3 times an hour."/>
+                                                   Text="When every client loses connection together (your internet blipped), Pluriox waits for the internet, closes every client, then Quick Launches them: the main first, then the others join its server. Keeps trying until everyone is back in, waiting longer between back-to-back tries (up to 10 minutes)."/>
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
