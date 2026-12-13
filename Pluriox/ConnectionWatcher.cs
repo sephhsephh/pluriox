@@ -33,6 +33,8 @@ public sealed class ClientNet
     public bool WrongAccount;
     /// <summary>Kicked because the same account joined from another window/device (error 276).</summary>
     public bool KickedElsewhere;
+    /// <summary>Pluriox tried what it's allowed to and handed this one to you (cleared once it's back in a game).</summary>
+    public bool LeftToUser;
     /// <summary>When it last lost connection (to tell "everyone dropped at once" from one client dropping).</summary>
     public DateTime DisconnectedAt;
     /// <summary>The place it's joining / in, and how many times it has got into a server so far.</summary>
@@ -182,6 +184,7 @@ public sealed class ConnectionWatcher
             net.Reconnectable = false;
             net.CaptchaAlerted = false;
             net.CaptchaBroughtForward = false;
+            net.LeftToUser = false;
             net.KickedElsewhere = false;
         }
     }

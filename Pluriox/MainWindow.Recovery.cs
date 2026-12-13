@@ -16,7 +16,6 @@ public partial class MainWindow
     private bool _massRestarting;
     /// <summary>Back-to-back full restarts, and per-account relaunches: (how many in a row, when the last was).</summary>
     private (int Streak, DateTime Last) _massRestarts;
-    private readonly Dictionary<string, (int Streak, DateTime Last)> _autoRelaunches = [];
 
     /// <summary>
     /// Pluriox never gives up, but it doesn't hammer Roblox either: the first retry is immediate, and each
@@ -54,51 +53,8 @@ public partial class MainWindow
             _ = MassRestartAsync(ActiveRows(), reason: $"{row.Account} hit the security check");
             return true;
         }
-        if (!Afk.AutoRelaunchOnCheck || !row.FromPluriox || RecoveryBusy || _relaunching.Contains(row.Pid)) return false;
-        var slot = _accounts.FirstOrDefault(a => a.Label == row.Account);
-        if (slot == null) return false;
-
-        _ = AutoRelaunchAsync(row, slot, "hit Roblox's security check");
-        return true;
-    }
-
-    private async Task AutoRelaunchAsync(ClientRow row, AccountSlot slot, string why)
-    {
-        if (_relaunching.Contains(row.Pid)) return;
-        _relaunching.Add(row.Pid);
-        bool queued = false;
-        try
-        {
-            // If everyone dropped together, the full restart below handles it instead. Give that a chance to show.
-            await Task.Delay(MassDropGrace + TimeSpan.FromSeconds(4));
-            if (RecoveryBusy) return;
-            await _relaunchQueue.WaitAsync();
-            queued = true;
-            if (RecoveryBusy || !RobloxClients.IsRunning(row.Pid)) return;
-
-            var streak = _autoRelaunches.GetValueOrDefault(slot.Label);
-            var pause = NextRetryPause(ref streak);
-            _autoRelaunches[slot.Label] = streak;
-            Toast(pause == TimeSpan.Zero
-                ? $"{slot.Label} {why}. Closing it and launching it again…"
-                : $"{slot.Label} {why} again. Closing it; relaunching in {Describe(pause)} (waiting longer each time in a row).", ToastKind.Info);
-            RobloxClients.Close(row.Pid);
-            await Task.Delay(2500);
-            Refresh();
-            if (pause > TimeSpan.Zero) { _relaunchQueue.Release(); queued = false; await Task.Delay(pause, _recoveryCts.Token); await _relaunchQueue.WaitAsync(); queued = true; }
-            if (RecoveryBusy || slot.IsRunning) return;
-            await WaitForInternetAsync(Forever);
-            RelaunchIntoGroup(slot);
-            // Let this one get through the browser before the next starts.
-            await Task.Delay(TimeSpan.FromSeconds(Math.Max(12, _settings.LaunchDelaySeconds + 4)));
-        }
-        catch (OperationCanceledException) { /* Reset pressed */ }
-        catch (Exception ex) { Toast($"Couldn't relaunch {slot.Label}: {ex.Message}", ToastKind.Error); }
-        finally
-        {
-            _relaunching.Remove(row.Pid);
-            if (queued) _relaunchQueue.Release();
-        }
+        // The one-at-a-time recovery queue relaunches it when its turn comes (see MainWindow.Sequence.cs).
+        return Afk.AutoRelaunchOnCheck && row.FromPluriox && _net.Get(row.Pid) is not { LeftToUser: true };
     }
 
     /// <summary>

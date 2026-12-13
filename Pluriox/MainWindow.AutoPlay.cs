@@ -166,7 +166,6 @@ public partial class MainWindow
         var rows = ActiveRows().Where(r => r.FromPluriox && r.Hwnd != IntPtr.Zero).ToList();
         foreach (int gone in _layoutTrack.Keys.Where(k => rows.All(r => r.Pid != k)).ToList()) _layoutTrack.Remove(gone);
 
-        bool learned = false;
         foreach (var r in rows)
         {
             if (!_layoutTrack.TryGetValue(r.Pid, out var t)) _layoutTrack[r.Pid] = t = new LayoutTrack();
@@ -177,16 +176,8 @@ public partial class MainWindow
                 if (_settings.Layout.AutoArrange && Spots.TryGetValue(r.Account, out var spot)) WindowLayout.Place(r.Hwnd, spot);
                 continue;
             }
-            var now = WindowLayout.Where(r.Hwnd);
-            if (now != null && t.Last != null && WindowLayout.Same(now, t.Last, 2)
-                && (!Spots.TryGetValue(r.Account, out var saved) || !WindowLayout.Same(now, saved)))
-            {
-                Spots[r.Account] = now;
-                learned = true;
-            }
-            t.Last = now;
+            // Positions are only saved when you press "Save current layout", never automatically.
         }
-        if (learned) Save();
     }
 
     /// <summary>Remembers where every account's window is right now. Returns how many.</summary>
@@ -215,7 +206,7 @@ public partial class MainWindow
         }
         if (quiet) return;
         Toast(known == 0
-            ? "My layout hasn't learned any spots yet: place your windows and Pluriox remembers them."
+            ? "No layout saved yet: place your Roblox windows where you want them, then press Save current layout."
             : moved == 0 ? "Every window is already in its spot." : $"Put {moved} window{(moved == 1 ? "" : "s")} back in {(moved == 1 ? "its spot" : "their spots")}.",
             known == 0 ? ToastKind.Info : ToastKind.Success);
     }

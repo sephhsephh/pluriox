@@ -16,6 +16,7 @@ public partial class MainWindow
 
         LayoutBox.ItemsSource = new[] { "Grid", "Main + sidebar", "Side by side", "Stacked", "My layout" };
         LayoutBox.SelectedIndex = (int)_settings.Layout.Kind;
+        SaveLayoutBtn.Visibility = _settings.Layout.Kind == Arrangement.MyLayout ? Visibility.Visible : Visibility.Collapsed;
         var monitors = WindowLayout.Monitors();
         MonitorBox.ItemsSource = monitors;
         MonitorBox.SelectedIndex = monitors.Count == 0 ? -1 : Math.Clamp(_settings.Layout.MonitorIndex, 0, monitors.Count - 1);
@@ -226,18 +227,28 @@ public partial class MainWindow
     {
         if (_loading || LayoutBox.SelectedIndex < 0) return;
         _settings.Layout.Kind = (Arrangement)LayoutBox.SelectedIndex;
+        SaveLayoutBtn.Visibility = _settings.Layout.Kind == Arrangement.MyLayout ? Visibility.Visible : Visibility.Collapsed;
         if (_settings.Layout.Kind == Arrangement.MyLayout)
         {
-            // Start from how the windows are right now, then keep learning as you move them.
-            int learned = LearnLayout(force: true);
             Save();
-            Toast(learned > 0
-                ? $"My layout: remembered where {learned} window{(learned == 1 ? " is" : "s are")}. Move any window and Pluriox learns its new spot; each account goes back there when it opens."
-                : "My layout: put your Roblox windows where you like them. Pluriox learns each account's spot as you move it.", ToastKind.Success);
+            Toast(Spots.Count > 0
+                ? $"My layout: {Spots.Count} saved spot{(Spots.Count == 1 ? "" : "s")}. Arrange puts each account's window back there; to change it, move the windows and press Save current layout."
+                : "My layout: place your Roblox windows where you want them, then press Save current layout.", ToastKind.Info);
             return;
         }
         Save();
         if (ActiveRows().Count > 0) ArrangeWindows(quiet: true);
+    }
+
+    /// <summary>Saves where every account's window is right now as "My layout" (replacing the old spots of those accounts).</summary>
+    private void SaveLayout_Click(object sender, RoutedEventArgs e)
+    {
+        int n = LearnLayout(force: true);
+        Save();
+        Toast(n == 0
+            ? "No Pluriox windows are open to save. Open your clients, place them, then press Save again."
+            : $"Saved the layout: {n} window{(n == 1 ? "" : "s")}. Each account's window goes back to its spot when it opens (with Auto-arrange on) or when you press Arrange.",
+            n == 0 ? ToastKind.Info : ToastKind.Success);
     }
 
     private void MonitorBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

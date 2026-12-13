@@ -363,6 +363,12 @@
                                 <DockPanel Margin="0,0,0,12">
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                         <ComboBox x:Name="LayoutBox" Width="150" SelectionChanged="LayoutBox_SelectionChanged" ToolTip="How to arrange the Roblox windows"/>
+                                        <Button x:Name="SaveLayoutBtn" Click="SaveLayout_Click" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Save where every Roblox window is right now as My layout">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE74E;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0"/>
+                                                <TextBlock Text="Save current layout"/>
+                                            </StackPanel>
+                                        </Button>
                                         <Button Click="Arrange_Click" Margin="8,0,0,0" ToolTip="Arrange all Roblox windows on one screen so you can see every account">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE8A9;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0"/>

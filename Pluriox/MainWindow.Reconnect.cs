@@ -39,7 +39,7 @@ public partial class MainWindow
             CheckMassDrop(rows);
             _ = CheckFollowFailedAsync(rows);
             foreach (var r in rows) if (_net.Get(r.Pid) is { State: NetState.InGame, WrongAccount: false } n) OnJoinedGame(r, n);
-            if (!_reconnectBusy && !RecoveryBusy) _ = ReconnectDueAsync(rows);
+            RecoveryTick(rows);
             BringCaptchaForwardIfAway(rows);
         }
         UpdateNetTexts(rows);
@@ -58,7 +58,7 @@ public partial class MainWindow
                 else if (!net.Reconnectable)
                     Toast($"{row.Account} was disconnected: {Shorten(e.Reason)}", ToastKind.Warning);
                 else if (ShouldReconnect(row))
-                    Toast($"{row.Account} lost connection (277). Reconnecting in {ReconnectWaits[0].TotalSeconds:0} s if Roblox doesn't first.", ToastKind.Info);
+                    Toast($"{row.Account} lost connection (277). Pluriox reconnects it shortly, one client at a time.", ToastKind.Info);
                 else
                     Toast($"{row.Account} lost connection (277).", ToastKind.Warning);
                 break;
@@ -112,92 +112,6 @@ public partial class MainWindow
         }
     }
 
-    private async Task ReconnectDueAsync(List<ClientRow> rows)
-    {
-        var now = DateTime.Now;
-        var due = rows
-            .Where(r => r.Hwnd != IntPtr.Zero && ShouldReconnect(r))
-            .Select(r => (Row: r, Net: _net.Get(r.Pid)))
-            .FirstOrDefault(x => x.Net is { State: NetState.Disconnected or NetState.Joining, Reconnectable: true, Attempts: >= 0 }
-                                 && x.Net.NextAttempt != default && now >= x.Net.NextAttempt);
-        if (due.Net is not { } net) return;
-        var row = due.Row;
-
-        if (net.Attempts >= MaxReconnectTries)
-        {
-            net.State = NetState.GaveUp;
-            net.NextAttempt = default;
-            // Don't stop there: close it and launch it again (keeps going until it's back in).
-            if (Afk.AutoRelaunchOnCheck && row.FromPluriox && _accounts.FirstOrDefault(a => a.Label == row.Account) is { } relaunchSlot)
-            {
-                _ = AutoRelaunchAsync(row, relaunchSlot, $"didn't reconnect after {MaxReconnectTries} tries");
-                return;
-            }
-            string msg = $"Couldn't reconnect {row.Account} after {MaxReconnectTries} tries. Check its window.";
-            Toast(msg, ToastKind.Warning);
-            Native.Flash(row.Hwnd);
-            _tray?.Alert("Pluriox", msg);
-            return;
-        }
-
-        // Don't grab focus while you're typing or moving the mouse, unless it has waited 90 s for a pause.
-        if (Native.UserIdleMs() < 2000 && now - net.NextAttempt < TimeSpan.FromSeconds(90)) return;
-
-        _reconnectBusy = true;
-        bool wasMinimized = Native.IsIconic(row.Hwnd);
-        try
-        {
-            if (wasMinimized)
-            {
-                Native.ShowWindow(row.Hwnd, Native.SW_SHOWNOACTIVATE); // visible but not focused, so it can be read
-                await Task.Delay(800);
-            }
-
-            List<ScreenLine>? lines = await ReadWindowAsync(row.Hwnd);
-            if (lines != null && ScreenText.LooksLikeCaptcha(lines))
-            {
-                net.State = NetState.Captcha;
-                net.Since = DateTime.Now;
-                AlertCaptcha(row, net);
-                return;
-            }
-
-            var button = lines == null ? null : ScreenText.FindReconnectButton(lines);
-            if (button == null)
-            {
-                // Still loading after an earlier click: check again shortly, without using up a try.
-                if (net.State == NetState.Joining) { net.NextAttempt = DateTime.Now.AddSeconds(30); return; }
-                net.Attempts++;
-                net.NextAttempt = DateTime.Now + ReconnectWaits[Math.Min(net.Attempts, ReconnectWaits.Length - 1)];
-                if (lines == null || !ScreenText.Available)
-                    Toast($"{row.Account}: couldn't read its window to find Reconnect. Restore it on screen, or press Reconnect yourself.", ToastKind.Warning);
-                return;
-            }
-
-            ClickAt(row.Hwnd, button.Center);
-            net.Attempts++;
-            net.State = NetState.Joining;
-            net.Since = DateTime.Now;
-            net.NextAttempt = DateTime.Now + ReconnectWaits[Math.Min(net.Attempts, ReconnectWaits.Length - 1)];
-            Toast($"Pressed Reconnect for {row.Account} (try {net.Attempts} of {MaxReconnectTries}).", ToastKind.Info);
-        }
-        catch (Exception ex)
-        {
-            net.Attempts++;
-            net.NextAttempt = DateTime.Now + ReconnectWaits[^1];
-            Toast($"Auto-reconnect hit a problem with {row.Account}: {ex.Message}", ToastKind.Warning);
-        }
-        finally
-        {
-            if (wasMinimized && Native.IsWindow(row.Hwnd))
-            {
-                await Task.Delay(1500);
-                Native.ShowWindow(row.Hwnd, Native.SW_SHOWMINNOACTIVE);
-            }
-            _reconnectBusy = false;
-        }
-    }
-
     private static async Task<List<ScreenLine>?> ReadWindowAsync(IntPtr hwnd)
     {
         using var bmp = ScreenText.CaptureClient(hwnd, out var origin);
@@ -237,17 +151,19 @@ public partial class MainWindow
         foreach (var r in rows)
         {
             var net = _net.Get(r.Pid);
+            bool waiting = net != null && _recoveringPid != null && _recoveringPid != r.Pid && NeedsRecovery(r, net);
             (string text, bool urgent) = net?.State switch
             {
+                _ when _recoveryStatus.TryGetValue(r.Pid, out var rs) => (rs, false),
+                _ when waiting => ("Waiting its turn to reconnect (one at a time)", false),
                 _ when net is { WrongAccount: true } => ("Wrong account · press Relaunch", true),
                 NetState.Disconnected when net.KickedElsewhere => ("Kicked (276) · press Relaunch", true),
                 NetState.Disconnected when !net.Reconnectable => ("Disconnected", true),
-                NetState.Disconnected when ShouldReconnect(r) && net.NextAttempt > now =>
-                    ($"Disconnected · reconnecting in {net.NextAttempt - now:m\\:ss}", false),
-                NetState.Disconnected when ShouldReconnect(r) => ("Disconnected · reconnecting…", false),
+                NetState.Disconnected when ShouldReconnect(r) => ("Disconnected · reconnecting shortly", false),
                 NetState.Disconnected => ("Disconnected", false),
                 NetState.Joining when net.Attempts > 0 => ("Reconnecting…", false),
                 NetState.Captcha when _relaunching.Contains(r.Pid) => ("Security check · relaunching…", false),
+                NetState.Captcha when Afk.AutoRelaunchOnCheck && r.FromPluriox && !net.LeftToUser => ("Security check · relaunching shortly", false),
                 _ when _relaunching.Contains(r.Pid) && net is { JoinCount: 0 } => ("Main left · rejoining when it's back", false),
                 NetState.Captcha => ("Security check · press Relaunch", true),
                 NetState.GaveUp when _relaunching.Contains(r.Pid) => ("Couldn't reconnect · relaunching…", false),
