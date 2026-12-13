@@ -63,16 +63,32 @@ public partial class MainWindow
     /// </summary>
     private void RelaunchIntoGroup(AccountSlot slot)
     {
-        var mainRow = ActiveRows().FirstOrDefault(r => r.IsMain && r.Account != slot.Label);
-        long mainUser = mainRow == null ? 0 : _net.Get(mainRow.Pid) is { State: NetState.InGame, CurrentUserId: > 0 } n ? n.CurrentUserId : 0;
-        if (mainUser > 0)
+        var leader = Leader;
+        var leaderRow = leader == null || leader == slot ? null : RowOf(leader);
+        long leaderUser = leaderRow == null ? 0 : _net.Get(leaderRow.Pid) is { State: NetState.InGame, CurrentUserId: > 0 } n ? n.CurrentUserId : 0;
+        if (leaderUser > 0)
         {
             PrepareGraphicsFor(slot);
-            OpenInBrowser(slot, Browsers.FollowUserUrl(mainUser));
-            Toast($"Opened {slot.Label} on {mainRow!.Account}'s profile to join the same server.", ToastKind.Info);
+            OpenInBrowser(slot, Browsers.FollowUserUrl(leaderUser));
+            Toast($"Opened {slot.Label} on {leaderRow!.Account}'s profile to join the same server.", ToastKind.Info);
         }
         else Launch(slot, quiet: false);
     }
+
+    /// <summary>Who everyone follows: the party leader when a party is on, otherwise your main account.</summary>
+    private AccountSlot? Leader =>
+        (_settings.Party.Enabled ? _accounts.FirstOrDefault(a => a.Label == _settings.Party.Leader) : null)
+        ?? _accounts.FirstOrDefault(a => a.IsMain);
+
+    /// <summary>The running client of an account, if any.</summary>
+    private ClientRow? RowOf(AccountSlot slot) =>
+        ActiveRows().FirstOrDefault(r => r.FromPluriox && r.Account == slot.Label);
+
+    /// <summary>The account's client is running and in a game (a freshly started one must have actually joined).</summary>
+    private bool IsInGame(AccountSlot slot) =>
+        RowOf(slot) is { } r
+        && _net.Get(r.Pid) is { State: NetState.InGame, WrongAccount: false, CurrentUserId: > 0 } n
+        && (n.JoinCount > 0 || DateTime.Now - r.StartTime > TimeSpan.FromMinutes(3));
 
     // ================= Everyone dropped at once → restart all =================
 
@@ -94,16 +110,27 @@ public partial class MainWindow
         if (DateTime.Now - _massDropAt >= MassDropGrace) _ = MassRestartAsync(mine);
     }
 
-    private async Task MassRestartAsync(List<ClientRow> rows, string? reason = null)
+    private Task MassRestartAsync(List<ClientRow> rows, string? reason = null) =>
+        RestartGroupAsync(rows.Select(r => _accounts.FirstOrDefault(a => a.Label == r.Account)).OfType<AccountSlot>().Distinct().ToList(),
+            reason, partyOnly: false);
+
+    /// <summary>
+    /// Closes clients and Quick Launches the accounts again into the leader's server, repeating until the
+    /// leader is back in a game. partyOnly: close only these accounts' clients (a party restart), not all.
+    /// </summary>
+    private async Task RestartGroupAsync(List<AccountSlot> accounts, string? reason, bool partyOnly)
     {
+        if (_massRestarting) return;
         _massRestarting = true;
         try
         {
-            var accounts = rows.Select(r => _accounts.FirstOrDefault(a => a.Label == r.Account)).OfType<AccountSlot>().Distinct().ToList();
             if (accounts.Count == 0) return;
-            var host = accounts.FirstOrDefault(a => a.IsMain)
+            var leader = Leader;
+            var host = (leader != null && accounts.Contains(leader) ? leader : null)
+                       ?? accounts.FirstOrDefault(a => a.IsMain)
                        ?? accounts.FirstOrDefault(a => a.Label == _settings.QuickLaunchHost)
                        ?? accounts[0];
+            var rows = accounts;
             var joiners = accounts.Where(a => a != host).ToList();
 
             string msg = reason == null
@@ -117,7 +144,7 @@ public partial class MainWindow
             for (int attempt = 1; ; attempt++)
             {
                 // Stops if you turn the option off or press Reset.
-                if (stop.IsCancellationRequested || (reason == null ? !Afk.MassRestart : !Afk.RestartAllOnCheck)) break;
+                if (stop.IsCancellationRequested || (partyOnly ? !_settings.Party.Enabled : reason == null ? !Afk.MassRestart : false)) break;
                 var pause = NextRetryPause(ref _massRestarts);
                 if (pause > TimeSpan.Zero)
                 {
@@ -126,10 +153,24 @@ public partial class MainWindow
                 }
                 await WaitForInternetAsync(Forever);
 
-                // Same as the "Close every client" button, without the confirmation.
-                RobloxClients.CloseAll();
-                ClearLaunchQueue();
-                for (int i = 0; i < 20 && RobloxClients.Count() > 0; i++) await Task.Delay(500);
+                if (partyOnly)
+                {
+                    // Only the party's own clients; anything else you're running stays open.
+                    foreach (var a in accounts)
+                    {
+                        if (RowOf(a) is { } r) RobloxClients.Close(r.Pid);
+                        _pending.RemoveAll(p => p.Slot == a);
+                        a.IsLaunching = false;
+                    }
+                    for (int i = 0; i < 20 && accounts.Any(a => RowOf(a) is { } r && RobloxClients.IsRunning(r.Pid)); i++) await Task.Delay(500);
+                }
+                else
+                {
+                    // Same as the "Close every client" button, without the confirmation.
+                    RobloxClients.CloseAll();
+                    ClearLaunchQueue();
+                    for (int i = 0; i < 20 && RobloxClients.Count() > 0; i++) await Task.Delay(500);
+                }
                 Refresh();
                 await Task.Delay(1500);
 
@@ -143,8 +184,8 @@ public partial class MainWindow
 
                 // Did the main get into a game? Give it up to 2 minutes; if not, go round again.
                 var until = DateTime.Now + TimeSpan.FromMinutes(2);
-                while (DateTime.Now < until && !MainIsInGame() && !(joiners.Count == 0 && host.IsRunning)) await Task.Delay(3000);
-                if (MainIsInGame() || (!host.IsMain && host.IsRunning)) break;
+                while (DateTime.Now < until && !IsInGame(host)) await Task.Delay(3000);
+                if (IsInGame(host)) break;
                 Toast($"{host.Label} didn't get back into a game. Trying the restart again…", ToastKind.Warning);
             }
         }
@@ -219,11 +260,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>The main account's client is running and in a game (a freshly started one must have actually joined).</summary>
-    private bool MainIsInGame() =>
-        ActiveRows().FirstOrDefault(r => r.IsMain) is { } m
-        && _net.Get(m.Pid) is { State: NetState.InGame, WrongAccount: false, CurrentUserId: > 0 } n
-        && (n.JoinCount > 0 || DateTime.Now - m.StartTime > TimeSpan.FromMinutes(3));
+    /// <summary>The leader (party leader, or your main) is in a game.</summary>
+    private bool MainIsInGame() => Leader is { } l && IsInGame(l);
 
     private static readonly TimeSpan Forever = TimeSpan.FromDays(3650);
     /// <summary>Cancelled by the Reset button: stops automatic restarts that are retrying.</summary>

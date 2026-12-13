@@ -174,5 +174,17 @@ public static class ScreenText
     public static bool LooksLikeFollowFailed(IEnumerable<ScreenLine> lines) =>
         lines.Any(l => Normalize(l.Text) is var t && t.Contains("followeduser") && (t.Contains("left") || t.Contains("experience")));
 
+    /// <summary>
+    /// True if Roblox is holding the client in line for a full server ("server is full", "in queue",
+    /// "waiting for an available server", "position 3 in line"). Such a client is left to wait.
+    /// </summary>
+    public static bool LooksLikeQueue(IEnumerable<ScreenLine> lines)
+    {
+        string all = string.Join(" ", lines.Select(l => l.Text)).ToLowerInvariant();
+        return all.Contains("queue") || all.Contains("in line") || all.Contains("waiting for an available")
+            || all.Contains("waiting for a server") || all.Contains("server is full") || all.Contains("is currently full")
+            || (all.Contains("full") && all.Contains("waiting"));
+    }
+
     private static string Normalize(string s) => new string(s.Where(char.IsLetter).ToArray()).ToLowerInvariant();
 }

@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         InitPerformanceControls();
         InitAfkControls();
         InitGameControls();
+        InitPartyControls();
         _loading = false;
 
         if (App.Demo)
@@ -83,7 +84,7 @@ public partial class MainWindow : Window
             Refresh();
             _timer.Tick += (_, _) => Refresh();
             _timer.Start();
-            _afkTimer.Tick += (_, _) => { AfkTick(); NetTick(); };
+            _afkTimer.Tick += (_, _) => { AfkTick(); NetTick(); PartyTick(); };
             _afkTimer.Start();
         }
 
@@ -391,6 +392,7 @@ public partial class MainWindow : Window
             else pages[i].Visibility = Visibility.Collapsed;
         }
         if (index == 2) { UpdateCapacity(); UpdateSpecsLive(); }
+        if (index == 3 && !_partyBusy) BuildPartyControls(); // accounts may have changed
         MoveTabIndicator(tab, true);
     }
 

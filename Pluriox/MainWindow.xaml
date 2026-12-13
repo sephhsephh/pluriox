@@ -764,6 +764,30 @@
                             </DockPanel>
                         </Border>
 
+                        <Border Style="{StaticResource Card}" Padding="22" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <CheckBox x:Name="PartyBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" VerticalAlignment="Top" Checked="Party_Changed" Unchecked="Party_Changed"/>
+                                    <TextBlock Text="&#xE716;" Style="{StaticResource Icon}" Foreground="#A78BFA" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Party (always keep these accounts playing together)" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,16,0"
+                                                   Text="Every 10 seconds Pluriox checks the leader and each member. Anyone not running is launched (members join the leader's server). A client waiting in line for a full server is left to wait. If one account fails to get in 3 times in a row, the whole party is relaunched. Members need to be friends with the leader."/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Margin="0,14,0,0">
+                                    <TextBlock Text="Leader" Style="{StaticResource SettingTitle}" VerticalAlignment="Center" Width="90"/>
+                                    <ComboBox x:Name="PartyLeaderBox" Width="220" HorizontalAlignment="Left" SelectionChanged="PartyLeader_Changed"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,0">
+                                    <TextBlock Text="Members" Style="{StaticResource SettingTitle}" VerticalAlignment="Top" Width="90"/>
+                                    <WrapPanel x:Name="PartyMembersPanel"/>
+                                </DockPanel>
+                                <Border Background="#14FFFFFF" CornerRadius="8" Padding="12,8" Margin="0,8,0,0">
+                                    <TextBlock x:Name="PartyStatusText" Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Off."/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
@@ -822,7 +846,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Auto-reconnect dropped clients" Style="{StaticResource SettingTitle}"/>
                                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                                   Text="When a client loses connection (error 277), Pluriox presses Roblox's Reconnect button for it: up to 3 tries, waiting longer each time, and only when you pause. Works without AFK mode. Follows the main-account setting above."/>
+                                                   Text="When clients lose connection (error 277), Pluriox recovers them one at a time, oldest first: it presses Roblox's Reconnect (up to 3 tries, only when you pause); if that hits the security check or fails, it relaunches the client; if the relaunch hits the check again, it restarts all clients. The others wait their turn. Works without AFK mode. Follows the main-account setting above."/>
                                         <Border Background="#1FEF4444" CornerRadius="8" Padding="10,6" Margin="0,8,0,0" HorizontalAlignment="Left">
                                             <TextBlock Foreground="#FCA5A5" FontSize="12" TextWrapping="Wrap"
                                                        Text="Pluriox never solves Roblox's &quot;press and hold&quot; check, and never presses Reconnect on a 276. Don't solve the check inside the Roblox window: Roblox then signs that window in as the last account used on this PC, and the windows start kicking each other (276)."/>

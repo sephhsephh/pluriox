@@ -80,6 +80,16 @@ public sealed class AccountSlot : Observable
 /// <summary>Remembers that a process (PID + start time, so a reused PID never matches) was launched for an account.</summary>
 public sealed record ClientLink(int Pid, long StartTicks, string Label);
 
+/// <summary>A party: the leader plays, the members follow it into its server, and Pluriox keeps it that way.</summary>
+public sealed class PartySettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>The account everyone follows (its label).</summary>
+    public string Leader { get; set; } = "";
+    /// <summary>The accounts that follow the leader (labels; the leader isn't in this list).</summary>
+    public List<string> Members { get; set; } = [];
+}
+
 /// <summary>Saved in %APPDATA%\Pluriox\settings.json.</summary>
 public sealed class Settings
 {
@@ -103,6 +113,8 @@ public sealed class Settings
     public bool AutoPressPlay { get; set; } = true;
     /// <summary>Keep Windows from going to sleep while Pluriox is open (the screen may still turn off).</summary>
     public bool PreventSleep { get; set; }
+    /// <summary>Accounts that should always be playing together (the persistent reconnector).</summary>
+    public PartySettings Party { get; set; } = new();
     /// <summary>The supported game you're playing (GameCatalog id), and the actions to run when a client joins it.</summary>
     public string GameId { get; set; } = "";
     public List<string> GameActions { get; set; } = [];
