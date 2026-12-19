@@ -10,7 +10,7 @@ public sealed record GraphicsProfile(int FramerateCap, int SavedQualityLevel, in
 /// Roblox's in-game settings live in %LOCALAPPDATA%\Roblox\GlobalBasicSettings_13.xml. It's the
 /// same file Roblox writes when you change "Maximum Frame Rate" or "Graphics Quality" in-game.
 /// Every client reads it when it starts, so Pluriox writes the alt profile just before launching an
-/// alt and puts your own values back before launching your main account.
+/// alt and puts your own values back once the client has started (see GraphicsGuard).
 ///
 /// (The old FFlag FPS unlock in ClientAppSettings.json is ignored by Roblox since its 2025 flag
 /// allowlist, so this file is the supported way.)

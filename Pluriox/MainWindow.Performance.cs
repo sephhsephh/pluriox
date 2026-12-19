@@ -160,26 +160,34 @@ public partial class MainWindow
     /// </summary>
     private void PrepareGraphicsFor(AccountSlot slot)
     {
-        bool altTweaks = Opt.Enabled && (Opt.FpsCap > 0 || Opt.LowGraphics);
-        if (!altTweaks && Opt.MainGraphics == null) return;
-
         var current = RobloxSettingsFile.Read();
         if (current == null) return;
+        var mine = RememberMyGraphics(current);
 
-        // Whenever the file doesn't hold our alt profile, it holds your own settings: remember them.
-        var altProfile = Opt.AltGraphics(Opt.MainGraphics ?? current);
-        if (current != altProfile)
-        {
-            Opt.MainGraphics = current;
-            altProfile = Opt.AltGraphics(current);
-            Save();
-        }
-
-        bool optimizeThis = altTweaks && (!slot.IsMain || Opt.OptimizeMain);
-        var target = optimizeThis ? altProfile : Opt.MainGraphics;
-        if (target == null || target == current) return;
+        bool altTweaks = Opt.Enabled && (Opt.FpsCap > 0 || Opt.LowGraphics);
+        var target = altTweaks && (!slot.IsMain || Opt.OptimizeMain) ? Opt.AltGraphics(mine) : mine;
+        if (target == current) return;
         string? error = RobloxSettingsFile.Write(target);
         if (error != null) Toast(error, ToastKind.Warning);
+    }
+
+    private GraphicsProfile RememberMyGraphics(GraphicsProfile current)
+    {
+        var mine = Opt.MyGraphics(current);
+        if (Opt.MainGraphics != mine) { Opt.MainGraphics = mine; Save(); }
+        return mine;
+    }
+
+    /// <summary>
+    /// Once no launch is waiting and the newest client has had time to read the file, your own values go
+    /// back, so Roblox started without Pluriox runs at your normal FPS and quality.
+    /// </summary>
+    private void RestoreMyGraphics()
+    {
+        if (_pending.Count > 0 || ActiveRows().Any(r => DateTime.Now - r.StartTime < TimeSpan.FromSeconds(20))) return;
+        if (RobloxSettingsFile.Read() is not { } current) return;
+        var mine = RememberMyGraphics(current);
+        if (mine != current) RobloxSettingsFile.Write(mine); // busy file: tried again in 2 s
     }
 
     // ================= Capacity & specs =================

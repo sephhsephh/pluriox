@@ -106,6 +106,12 @@ public partial class MainWindow : Window
             _launchCts?.Cancel();
             _tray?.Dispose();
             _lock.Dispose();
+            if (!App.Demo)
+            {
+                // Optimizations only last while Pluriox runs.
+                _optimizer.RevertAll();
+                GraphicsGuard.HandOver(Opt);
+            }
         };
     }
 
@@ -278,6 +284,7 @@ public partial class MainWindow : Window
                 WindowLayout.Label(r.Hwnd, $"Roblox · {r.Account}");
 
         RunOptimizer();
+        RestoreMyGraphics();
 
         if (changed && _settings.Layout.AutoArrange && !_firstRefresh) ArrangeWindows(quiet: true);
         MyLayoutTick();

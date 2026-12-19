@@ -22,6 +22,13 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Left behind by a closing Pluriox while clients were still open (see GraphicsGuard).
+        if (GraphicsGuard.IsHelper(e.Args))
+        {
+            try { GraphicsGuard.RunHelper(e.Args[1]); } catch (Exception) { /* background helper: nothing to show */ }
+            Environment.Exit(0);
+        }
+
         for (int i = 0; i < e.Args.Length; i++)
         {
             switch (e.Args[i])
@@ -50,6 +57,7 @@ public partial class App : Application
                 Shutdown();
                 return;
             }
+            GraphicsGuard.MarkRunning();
         }
         base.OnStartup(e);
     }

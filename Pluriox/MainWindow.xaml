@@ -659,7 +659,7 @@
                                     </RadioButton>
                                 </UniformGrid>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0"
-                                           Text="Priority, efficiency mode, memory and mute apply instantly. FPS cap and graphics are written to Roblox's settings and apply to clients started after the change."/>
+                                           Text="Priority, efficiency mode, memory and mute apply instantly. FPS cap and graphics apply to clients Pluriox starts after the change. Roblox started without Pluriox keeps your own FPS and graphics."/>
 
                                 <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource Disclosure}" Margin="0,16,0,0" Checked="Advanced_Toggled" Unchecked="Advanced_Toggled">
                                     <StackPanel Orientation="Horizontal">

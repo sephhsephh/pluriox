@@ -55,6 +55,26 @@ public sealed class OptimizerSettings
         LowGraphics ? 1 : current.SavedQualityLevel,
         LowGraphics ? 1 : current.GraphicsQualityLevel);
 
+    /// <summary>1–60 is the range of Pluriox's own FPS slider. Roblox's default (-1) is 60, so nothing of yours is lost.</summary>
+    private static bool IsAltCap(int cap) => cap is >= 1 and <= 60;
+
+    /// <summary>
+    /// Your own graphics: what's in the file, except values that Pluriox wrote for alts, which are
+    /// replaced by your remembered ones (or Roblox's defaults). Judged per value, because you or Roblox
+    /// can change one of them while another still holds the alt value.
+    /// </summary>
+    public GraphicsProfile MyGraphics(GraphicsProfile current)
+    {
+        bool lowIsOurs = IsAltCap(current.FramerateCap) || (Enabled && LowGraphics);
+        bool altQuality = lowIsOurs && current.SavedQualityLevel == 1;
+        int cap = !IsAltCap(current.FramerateCap) ? current.FramerateCap
+            : MainGraphics is { } m && !IsAltCap(m.FramerateCap) ? m.FramerateCap : -1;
+        if (!altQuality) return current with { FramerateCap = cap };
+        return MainGraphics is { SavedQualityLevel: not 1 } q
+            ? new GraphicsProfile(cap, q.SavedQualityLevel, q.GraphicsQualityLevel)
+            : new GraphicsProfile(cap, 0, current.GraphicsQualityLevel); // 0 = Automatic
+    }
+
     /// <summary>
     /// Picks a preset from the PC's specs: weaker PCs (or AFK mode) get maximum savings so more
     /// clients fit; strong PCs get Balanced so alts stay responsive.
@@ -130,6 +150,13 @@ public sealed class Optimizer
             st.Muted = s.MuteAlts;
             st.LastMuteTry = DateTime.Now;
         }
+    }
+
+    /// <summary>Puts every client back to normal speed and sound (Pluriox is closing).</summary>
+    public void RevertAll()
+    {
+        foreach (var (pid, st) in _state.Where(k => k.Value.Touched).ToList())
+            if (RobloxClients.IsRunning(pid)) Revert(pid, st);
     }
 
     private void Revert(int pid, State st)
